@@ -32,6 +32,13 @@ export function TalentoCard({ talento, onSolicitarOrcamento }: TalentoCardProps)
         {/* Gradiente sutil inferior na imagem */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent sm:from-black/40" />
 
+        {/* Badge Flutuante de Destaque */}
+        {talento.destaque_home && (
+          <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-lg">
+            <span>★ Destaque</span>
+          </div>
+        )}
+
         {/* Badge Flutuante de Seguidores */}
         <div className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 dark:bg-black/85 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-900 dark:text-amber-300 shadow-md">
           <Users className="w-3.5 h-3.5 text-amber-500" />

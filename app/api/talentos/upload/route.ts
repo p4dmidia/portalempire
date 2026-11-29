@@ -13,13 +13,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Nenhum arquivo enviado." }, { status: 400 });
     }
 
-    if (!file.type.startsWith("image/")) {
-      return NextResponse.json({ error: "Apenas arquivos de imagem são permitidos." }, { status: 400 });
+    // Validação flexível e compatível com navegadores móveis (Safari iOS, Android, webview)
+    const isImageMime = Boolean(file.type && file.type.startsWith("image/"));
+    const isImageExt = /\.(jpe?g|png|webp|heic|heif|gif|avif)$/i.test(file.name || "");
+
+    if (!isImageMime && !isImageExt) {
+      return NextResponse.json(
+        { error: "Apenas arquivos de imagem são permitidos (JPG, PNG, WEBP, HEIC)." },
+        { status: 400 }
+      );
     }
 
     const adminSupabase = getSupabaseAdmin();
-    const ext = file.name.split(".").pop() || "jpg";
+    const extRaw = (file.name || "foto.jpg").split(".").pop()?.toLowerCase() || "jpg";
+    const ext = ["jpeg", "jpg", "png", "webp", "gif"].includes(extRaw) ? extRaw : "jpg";
     const fileName = `talentos/${pasta}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+
+    const contentType =
+      file.type && file.type.startsWith("image/")
+        ? file.type
+        : ext === "png"
+        ? "image/png"
+        : ext === "webp"
+        ? "image/webp"
+        : "image/jpeg";
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
@@ -28,7 +45,7 @@ export async function POST(request: Request) {
     let uploadRes = await adminSupabase.storage
       .from("talentos")
       .upload(fileName, buffer, {
-        contentType: file.type,
+        contentType,
         upsert: true,
       });
 
@@ -39,7 +56,7 @@ export async function POST(request: Request) {
       uploadRes = await adminSupabase.storage
         .from("materias")
         .upload(fileName, buffer, {
-          contentType: file.type,
+          contentType,
           upsert: true,
         });
       bucketUsado = "materias";
@@ -48,7 +65,7 @@ export async function POST(request: Request) {
     if (uploadRes.error) {
       console.error("[Upload Talentos Error]", uploadRes.error);
       return NextResponse.json(
-        { error: `Erro no upload: ${uploadRes.error.message}` },
+        { error: `Erro no upload da imagem: ${uploadRes.error.message}` },
         { status: 500 }
       );
     }
@@ -63,6 +80,7 @@ export async function POST(request: Request) {
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Erro interno no upload.";
+    console.error("[Upload Talentos Exception]", err);
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

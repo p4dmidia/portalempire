@@ -54,7 +54,8 @@ export function TalentosGerenciador({
   // Filtros
   const [busca, setBusca] = useState("");
   const [filtroCategoria, setFiltroCategoria] = useState("todos");
-  const [filtroStatus, setFiltroStatus] = useState<"todos" | "ativos" | "pendentes">("todos");
+  const [filtroStatus, setFiltroStatus] = useState<"todos" | "destaques" | "ativos" | "pendentes">("todos");
+  const [alternandoDestaqueId, setAlternandoDestaqueId] = useState<string | null>(null);
 
   // Estado do Link Convite e Aprovações
   const [modalConviteAberto, setModalConviteAberto] = useState(false);
@@ -237,6 +238,36 @@ export function TalentosGerenciador({
       setTimeout(() => setMensagemErro(null), 4000);
     } finally {
       setAlternandoStatusId(null);
+    }
+  };
+
+  // Destacar / Remover Destaque do Talento com 1 Clique
+  const handleToggleDestaque = async (talento: Talento) => {
+    try {
+      setAlternandoDestaqueId(talento.id);
+      const novoDestaque = !talento.destaque_home;
+
+      const res = await fetch(`/api/talentos/${talento.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ destaque_home: novoDestaque }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao alterar destaque.");
+
+      setTalentos((prev) =>
+        prev.map((t) => (t.id === talento.id ? { ...t, destaque_home: novoDestaque } : t))
+      );
+      setMensagemSucesso(
+        `Talento "${talento.nome}" ${novoDestaque ? "agora é DESTAQUE ★" : "destaque removido"} com sucesso!`
+      );
+      setTimeout(() => setMensagemSucesso(null), 3000);
+    } catch (err: unknown) {
+      setMensagemErro(err instanceof Error ? err.message : "Erro ao alterar destaque.");
+      setTimeout(() => setMensagemErro(null), 4000);
+    } finally {
+      setAlternandoDestaqueId(null);
     }
   };
 
@@ -653,22 +684,30 @@ export function TalentosGerenciador({
   };
   const totalPendentes = talentos.filter((t) => t.status === "pendente").length;
   const totalAtivos = talentos.filter((t) => t.status === "ativo").length;
+  const totalDestaques = talentos.filter((t) => t.destaque_home).length;
 
-  // Talentos filtrados na listagem
-  const talentosFiltrados = talentos.filter((t) => {
-    if (filtroStatus === "ativos" && t.status !== "ativo") return false;
-    if (filtroStatus === "pendentes" && t.status !== "pendente") return false;
-    if (filtroCategoria !== "todos" && t.categoria !== filtroCategoria) return false;
-    if (busca.trim()) {
-      const termo = busca.toLowerCase();
-      return (
-        t.nome.toLowerCase().includes(termo) ||
-        t.titulo_profissional.toLowerCase().includes(termo) ||
-        t.cidade_nome?.toLowerCase().includes(termo)
-      );
-    }
-    return true;
-  });
+  // Talentos filtrados na listagem com ordenação destacada
+  const talentosFiltrados = talentos
+    .filter((t) => {
+      if (filtroStatus === "destaques" && !t.destaque_home) return false;
+      if (filtroStatus === "ativos" && t.status !== "ativo") return false;
+      if (filtroStatus === "pendentes" && t.status !== "pendente") return false;
+      if (filtroCategoria !== "todos" && t.categoria !== filtroCategoria) return false;
+      if (busca.trim()) {
+        const termo = busca.toLowerCase();
+        return (
+          t.nome.toLowerCase().includes(termo) ||
+          t.titulo_profissional.toLowerCase().includes(termo) ||
+          t.cidade_nome?.toLowerCase().includes(termo)
+        );
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (a.destaque_home && !b.destaque_home) return -1;
+      if (!a.destaque_home && b.destaque_home) return 1;
+      return (a.ordem || 0) - (b.ordem || 0);
+    });
 
   return (
     <div className="space-y-6">
@@ -785,7 +824,7 @@ export function TalentosGerenciador({
 
           {/* Sub-Filtros de Status e Busca */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-900 border border-slate-800 p-3 rounded-2xl">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setFiltroStatus("todos")}
@@ -796,6 +835,18 @@ export function TalentosGerenciador({
                 }`}
               >
                 Todos ({talentos.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroStatus("destaques")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  filtroStatus === "destaques"
+                    ? "bg-amber-400 text-slate-950 font-black shadow"
+                    : "bg-slate-800 text-amber-300 hover:bg-slate-700"
+                }`}
+              >
+                <Star className="w-3.5 h-3.5 fill-current" />
+                <span>Destaques ({totalDestaques})</span>
               </button>
               <button
                 type="button"
@@ -900,34 +951,51 @@ export function TalentosGerenciador({
                     {t.bio_curta}
                   </p>
 
-                  <div className="flex items-center gap-2 text-[10.5px]">
+                  <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
+                    {/* Botão de Status 1-Clique */}
                     {t.status === "pendente" ? (
-                      <span className="px-2.5 py-1 rounded-full font-bold text-[10.5px] bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1.5 animate-pulse">
-                        <span className="w-2 h-2 rounded-full bg-amber-400" />
-                        <span>Aguardando Aprovação</span>
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(t)}
+                        disabled={alternandoStatusId === t.id}
+                        className="px-2.5 py-1 rounded-full font-bold text-[10.5px] bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-emerald-500/20 hover:text-emerald-300 hover:border-emerald-500/50 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-xs"
+                        title="Clique para ativar este talento com 1 clique"
+                      >
+                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                        <span>{alternandoStatusId === t.id ? "Alterando..." : "Pendente (Ativar)"}</span>
+                      </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => handleToggleStatus(t)}
                         disabled={alternandoStatusId === t.id}
-                        className={`px-2.5 py-1 rounded-full font-bold text-[10.5px] flex items-center gap-1.5 transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-full font-bold text-[10.5px] flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-xs ${
                           t.status === "ativo"
-                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25"
-                            : "bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25"
+                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/40"
+                            : "bg-red-500/15 text-red-400 border border-red-500/35 hover:bg-emerald-500/20 hover:text-emerald-300 hover:border-emerald-500/40"
                         }`}
-                        title={t.status === "ativo" ? "Clique para desativar este talento" : "Clique para ativar este talento"}
+                        title={t.status === "ativo" ? "Clique para inativar este talento" : "Clique para ativar este talento"}
                       >
                         <span className={`w-2 h-2 rounded-full ${t.status === "ativo" ? "bg-emerald-400" : "bg-red-400"}`} />
-                        <span>{alternandoStatusId === t.id ? "Alterando..." : t.status === "ativo" ? "Ativo" : "Inativo"}</span>
+                        <span>{alternandoStatusId === t.id ? "Alterando..." : t.status === "ativo" ? "● Ativo" : "● Inativo"}</span>
                       </button>
                     )}
 
-                    {t.destaque_home && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-400/10 text-amber-300 border border-amber-400/30 font-bold">
-                        ★ Destaque
-                      </span>
-                    )}
+                    {/* Botão de Destaque 1-Clique */}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDestaque(t)}
+                      disabled={alternandoDestaqueId === t.id}
+                      className={`px-2.5 py-1 rounded-full font-bold text-[10.5px] flex items-center gap-1 transition-all cursor-pointer active:scale-95 shadow-xs ${
+                        t.destaque_home
+                          ? "bg-amber-400/20 text-amber-300 border border-amber-400/60 hover:bg-amber-400/10 hover:border-amber-400/30"
+                          : "bg-slate-800 text-slate-400 border border-slate-700 hover:border-amber-400/50 hover:text-amber-300 hover:bg-amber-400/10"
+                      }`}
+                      title={t.destaque_home ? "Clique para remover o destaque" : "Clique para destacar este talento no catálogo e na página inicial"}
+                    >
+                      <Star className={`w-3 h-3 ${t.destaque_home ? "text-amber-400 fill-amber-400" : "text-slate-400"}`} />
+                      <span>{alternandoDestaqueId === t.id ? "Salvando..." : t.destaque_home ? "★ Destaque" : "Destacar"}</span>
+                    </button>
                   </div>
                 </div>
 

@@ -41,9 +41,19 @@ export async function POST(request: Request) {
       videos,
     } = body;
 
-    if (!nome?.trim() || !email?.trim() || !whatsapp?.trim() || !titulo_profissional?.trim() || !foto_url?.trim() || !bio_curta?.trim()) {
+    if (
+      !nome?.trim() ||
+      !email?.trim() ||
+      !whatsapp?.trim() ||
+      !titulo_profissional?.trim() ||
+      !foto_url?.trim() ||
+      !bio_curta?.trim()
+    ) {
       return NextResponse.json(
-        { error: "Por favor, preencha todos os campos obrigatórios (Nome, E-mail, WhatsApp, Título/Profissão, Foto de Perfil e Apresentação curta)." },
+        {
+          error:
+            "Por favor, preencha todos os campos obrigatórios (Nome, E-mail, WhatsApp, Título/Profissão, Foto de Perfil e Apresentação curta).",
+        },
         { status: 400 }
       );
     }
@@ -51,18 +61,25 @@ export async function POST(request: Request) {
     const slug = gerarSlug(nome);
     const adminSupabase = getSupabaseAdmin();
 
-    const novoTalento = {
+    const cepValor = (body.cep || redes_sociais?.cep || "")?.trim();
+    const enderecoValor = (body.endereco || redes_sociais?.endereco || "")?.trim();
+    const emailValor = email.trim().toLowerCase();
+    const whatsappValor = whatsapp.trim();
+    const numFotoPosY = Number(foto_posicao_y) >= 0 ? Number(foto_posicao_y) : 50;
+    const numFotoCapaPosY = Number(foto_capa_posicao_y) >= 0 ? Number(foto_capa_posicao_y) : 50;
+
+    const novoTalento: Record<string, any> = {
       nome: nome.trim(),
       slug,
-      email: email.trim().toLowerCase(),
+      email: emailValor,
       titulo_profissional: titulo_profissional.trim(),
-      whatsapp: whatsapp.trim(),
+      whatsapp: whatsappValor,
       categoria: categoria || "influenciadores",
       segmentos: Array.isArray(segmentos) ? segmentos : [],
       foto_url: foto_url.trim(),
-      foto_posicao_y: Number(foto_posicao_y) >= 0 ? Number(foto_posicao_y) : 50,
+      foto_posicao_y: numFotoPosY,
       foto_capa_url: foto_capa_url ? foto_capa_url.trim() : null,
-      foto_capa_posicao_y: Number(foto_capa_posicao_y) >= 0 ? Number(foto_capa_posicao_y) : 50,
+      foto_capa_posicao_y: numFotoCapaPosY,
       cidade_nome: cidade_nome?.trim() || "Uberlândia",
       estado: estado?.trim() || "MG",
       cidades_atendidas: cidades_atendidas?.trim() || "Nacional e Internacional",
@@ -71,12 +88,12 @@ export async function POST(request: Request) {
       seguidores_total: seguidores_total?.trim() || "+ 100 mil seguidores",
       redes_sociais: {
         ...(redes_sociais || {}),
-        email: email.trim().toLowerCase(),
-        whatsapp: whatsapp.trim(),
-        foto_posicao_y: Number(foto_posicao_y) >= 0 ? Number(foto_posicao_y) : 50,
-        foto_capa_posicao_y: Number(foto_capa_posicao_y) >= 0 ? Number(foto_capa_posicao_y) : 50,
-        cep: (body.cep || redes_sociais?.cep || "")?.trim() || undefined,
-        endereco: (body.endereco || redes_sociais?.endereco || "")?.trim() || undefined,
+        email: emailValor,
+        whatsapp: whatsappValor,
+        foto_posicao_y: numFotoPosY,
+        foto_capa_posicao_y: numFotoCapaPosY,
+        cep: cepValor || undefined,
+        endereco: enderecoValor || undefined,
       },
       servicos: Array.isArray(servicos) ? servicos : [],
       modalidades: ["Presencial", "Online/Remoto"],
@@ -86,33 +103,66 @@ export async function POST(request: Request) {
       verificado: false,
       destaque_home: false,
       ordem: 99,
-      status: "pendente", // Aguarda aprovação do administrador
+      status: "pendente", // Aguarda aprovação da moderação
     };
 
-    let { data, error } = await adminSupabase
-      .from("talentos")
-      .insert(novoTalento)
-      .select()
-      .single();
+    // Remove campos que nunca devem estar no insert direto de colunas
+    delete novoTalento.cep;
+    delete novoTalento.endereco;
 
-    // Fallback se colunas novas ainda não estiverem migradas no Postgres
-    if (error && (error.message?.includes("email") || error.message?.includes("whatsapp") || error.message?.includes("foto_capa_posicao_y") || error.message?.includes("foto_posicao_y") || error.code === "42703" || error.code === "PGRST204")) {
-      const { email: _em, whatsapp: _w, foto_capa_posicao_y: _pos, foto_posicao_y: _posF, ...talentoSemColunasNovas } = novoTalento;
-      if (talentoSemColunasNovas.redes_sociais) {
-        talentoSemColunasNovas.redes_sociais = {
-          ...talentoSemColunasNovas.redes_sociais,
-          email: email.trim().toLowerCase(),
-          whatsapp,
-          foto_posicao_y: Number(foto_posicao_y) >= 0 ? Number(foto_posicao_y) : 50,
-        };
-      }
-      const retry = await adminSupabase
+    Object.keys(novoTalento).forEach((k) => {
+      if (novoTalento[k] === undefined) delete novoTalento[k];
+    });
+
+    // Inserção resiliente com loop dinâmico contra variações do schema Postgres / cache PostgREST
+    let data = null;
+    let error = null;
+    const payloadTentativa: Record<string, any> = { ...novoTalento };
+
+    for (let tentativa = 0; tentativa < 6; tentativa++) {
+      const res = await adminSupabase
         .from("talentos")
-        .insert(talentoSemColunasNovas)
+        .insert(payloadTentativa)
         .select()
         .single();
-      data = retry.data;
-      error = retry.error;
+
+      data = res.data;
+      error = res.error;
+
+      if (!error) break;
+
+      // Detecta erro específico de coluna inexistente no schema cache
+      const match =
+        error.message?.match(/Could not find the '([^']+)' column of 'talentos'/i) ||
+        error.message?.match(/column "([^"]+)" of relation "talentos" does not exist/i);
+
+      if (match && match[1]) {
+        const colunaInvalida = match[1];
+        delete payloadTentativa[colunaInvalida];
+        continue;
+      }
+
+      // Códigos de erro Postgres / PostgREST para coluna desconhecida
+      if (error.code === "PGRST204" || error.code === "42703") {
+        if ("email" in payloadTentativa) {
+          delete payloadTentativa.email;
+          continue;
+        }
+        if ("whatsapp" in payloadTentativa) {
+          delete payloadTentativa.whatsapp;
+          continue;
+        }
+        if ("foto_posicao_y" in payloadTentativa) {
+          delete payloadTentativa.foto_posicao_y;
+          continue;
+        }
+        if ("foto_capa_posicao_y" in payloadTentativa) {
+          delete payloadTentativa.foto_capa_posicao_y;
+          continue;
+        }
+      }
+
+      break;
     }
 
     if (error) {

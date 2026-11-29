@@ -30,11 +30,12 @@ interface TalentosVitrineClientProps {
 }
 
 const CATEGORIAS_SIDEBAR = [
+  { id: "destaques", label: "Destaques", icon: Star },
   { id: "todos", label: "Todos os Talentos", icon: Users },
   { id: "modelos", label: "Modelos & Fashion", icon: Sparkles },
   { id: "apresentadores", label: "Apresentadores", icon: Mic },
   { id: "influenciadores", label: "Influenciadores", icon: Smartphone },
-  { id: "celebridades", label: "Celebridades", icon: Star },
+  { id: "celebridades", label: "Celebridades", icon: Award },
   { id: "palestrantes", label: "Palestrantes", icon: Presentation },
   { id: "mestres_cerimonia", label: "Mestres de Cerimônia", icon: UserCheck },
   { id: "jornalistas", label: "Jornalistas / Repórteres", icon: Newspaper },
@@ -90,19 +91,27 @@ export function TalentosVitrineClient({ talentosIniciais }: TalentosVitrineClien
 
   // Contagem de talentos por categoria
   const contagemPorCategoria = useMemo(() => {
-    const counts: Record<string, number> = { todos: talentos.length };
+    const counts: Record<string, number> = {
+      todos: talentos.length,
+      destaques: talentos.filter((t) => t.destaque_home).length,
+    };
     CATEGORIAS_SIDEBAR.forEach((cat) => {
-      if (cat.id !== "todos") {
+      if (cat.id !== "todos" && cat.id !== "destaques") {
         counts[cat.id] = talentos.filter((t) => t.categoria === cat.id).length;
       }
     });
     return counts;
   }, [talentos]);
 
-  // Filtragem dinâmica
+  // Filtragem dinâmica e ordenação com Destaques primeiro
   const talentosFiltrados = useMemo(() => {
-    return talentos.filter((t) => {
-      if (categoriaAtiva !== "todos" && t.categoria !== categoriaAtiva) return false;
+    const filtrados = talentos.filter((t) => {
+      if (categoriaAtiva === "destaques") {
+        if (!t.destaque_home) return false;
+      } else if (categoriaAtiva !== "todos" && t.categoria !== categoriaAtiva) {
+        return false;
+      }
+
       if (
         servicoFiltro &&
         !t.servicos?.some(
@@ -130,6 +139,13 @@ export function TalentosVitrineClient({ talentosIniciais }: TalentosVitrineClien
       }
 
       return true;
+    });
+
+    // Ordenação: Destaques sempre aparecem primeiro no catálogo
+    return filtrados.sort((a, b) => {
+      if (a.destaque_home && !b.destaque_home) return -1;
+      if (!a.destaque_home && b.destaque_home) return 1;
+      return (a.ordem || 0) - (b.ordem || 0);
     });
   }, [talentos, categoriaAtiva, servicoFiltro, segmentoFiltro, cidadeFiltro, buscaTexto]);
 
@@ -315,8 +331,8 @@ export function TalentosVitrineClient({ talentosIniciais }: TalentosVitrineClien
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
-                        <Icon className={`w-4 h-4 ${isSelected ? "text-slate-950" : "text-amber-500"}`} />
-                        <span>{cat.label}</span>
+                        <Icon className={`w-4 h-4 ${isSelected ? "text-slate-950 fill-current" : cat.id === "destaques" ? "text-amber-500 fill-amber-500" : "text-amber-500"}`} />
+                        <span className={cat.id === "destaques" && !isSelected ? "font-extrabold text-amber-600 dark:text-amber-400" : ""}>{cat.label}</span>
                       </div>
                       <span
                         className={`text-[10px] font-black px-2 py-0.5 rounded-full ${

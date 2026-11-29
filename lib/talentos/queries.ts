@@ -23,11 +23,16 @@ export async function getTalentos(categoria?: string): Promise<Talento[]> {
       .from("talentos")
       .select("*")
       .eq("status", "ativo")
+      .order("destaque_home", { ascending: false })
       .order("ordem", { ascending: true })
       .order("created_at", { ascending: false });
 
     if (categoria && categoria !== "todos") {
-      query = query.eq("categoria", categoria);
+      if (categoria === "destaques") {
+        query = query.eq("destaque_home", true);
+      } else {
+        query = query.eq("categoria", categoria);
+      }
     }
 
     const { data, error } = await query;

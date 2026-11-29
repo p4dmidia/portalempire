@@ -56,6 +56,67 @@ interface TalentoCadastroWizardProps {
   modoEdicao?: boolean;
 }
 
+// Função utilitária de compressão e redimensionamento client-side
+// Converte fotos pesadas de celulares (10MB-20MB) em imagens leves (~250-400KB),
+// garantindo upload instantâneo e prevenindo limite de payload (413) no servidor.
+async function comprimirImagem(file: File, maxDimensao = 1920, qualidade = 0.85): Promise<File> {
+  if (typeof window === "undefined") return file;
+  const isImage = file.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+  if (!isImage || file.type === "image/gif" || file.type === "image/svg+xml") {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = document.createElement("img");
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimensao || height > maxDimensao) {
+          if (width > height) {
+            height = Math.round((height * maxDimensao) / width);
+            width = maxDimensao;
+          } else {
+            width = Math.round((width * maxDimensao) / height);
+            height = maxDimensao;
+          }
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const nomeBase = file.name.replace(/\.[^/.]+$/, "");
+            const novoArquivo = new File([blob], `${nomeBase}.jpg`, {
+              type: "image/jpeg",
+              lastModified: Date.now(),
+            });
+            resolve(novoArquivo);
+          },
+          "image/jpeg",
+          qualidade
+        );
+      };
+      img.onerror = () => resolve(file);
+      img.src = e.target?.result as string;
+    };
+    reader.onerror = () => resolve(file);
+    reader.readAsDataURL(file);
+  });
+}
+
 export function TalentoCadastroWizard({
   talentoInicial,
   tokenEdicao,
@@ -170,6 +231,10 @@ export function TalentoCadastroWizard({
   const [erroMsg, setErroMsg] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState(false);
   const [slugCriado, setSlugCriado] = useState(talentoInicial?.slug || "");
+
+  // Refs para inputs de arquivo invisíveis (permitem clique em qualquer elemento visual)
+  const capaInputRef = useRef<HTMLInputElement>(null);
+  const fotoInputRef = useRef<HTMLInputElement>(null);
 
   // CEP
   const [buscandoCep, setBuscandoCep] = useState(false);
@@ -299,7 +364,7 @@ export function TalentoCadastroWizard({
     setIsDragging(false);
   };
 
-  // Upload Foto de Perfil
+  // Upload Foto de Perfil com compressão automática
   const handleUploadFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -308,8 +373,11 @@ export function TalentoCadastroWizard({
       setFazendoUploadFoto(true);
       setErroMsg(null);
 
+      // Comprime no cliente (redimensiona para máx 1200px, convertendo fotos de celular de 15MB em ~250KB)
+      const fileComprimido = await comprimirImagem(file, 1200, 0.88);
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", fileComprimido);
       formData.append("pasta", "candidatos");
 
       const res = await fetch("/api/talentos/upload", {
@@ -327,10 +395,11 @@ export function TalentoCadastroWizard({
       setErroMsg(err instanceof Error ? err.message : "Erro no upload da foto.");
     } finally {
       setFazendoUploadFoto(false);
+      if (e.target) e.target.value = "";
     }
   };
 
-  // Upload Capa Panorâmica
+  // Upload Capa Panorâmica com compressão automática
   const handleUploadCapa = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -339,8 +408,11 @@ export function TalentoCadastroWizard({
       setFazendoUploadCapa(true);
       setErroMsg(null);
 
+      // Comprime no cliente (redimensiona para máx 1920px para banners panorâmicos perfeitos)
+      const fileComprimido = await comprimirImagem(file, 1920, 0.85);
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", fileComprimido);
       formData.append("pasta", "capas/candidatos");
 
       const res = await fetch("/api/talentos/upload", {
@@ -358,6 +430,7 @@ export function TalentoCadastroWizard({
       setErroMsg(err instanceof Error ? err.message : "Erro no upload da capa.");
     } finally {
       setFazendoUploadCapa(false);
+      if (e.target) e.target.value = "";
     }
   };
 
@@ -652,16 +725,26 @@ export function TalentoCadastroWizard({
 
             {/* MOLDURA DO LIVE STUDIO: SIMULAÇÃO EXATA DA PÁGINA PÚBLICA */}
             <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
-              {/* 1. Capa Panorâmica com Arraste (Mouse & Touch) */}
+              {/* 1. Capa Panorâmica com Arraste (Mouse & Touch) e Clique Direto para Upload */}
               <div
-                className="relative w-full aspect-[16/9] sm:aspect-[21/9] md:h-[380px] lg:h-[440px] bg-slate-900 overflow-hidden cursor-grab active:cursor-grabbing select-none"
-                onMouseDown={handleMouseDown}
-                onMouseMove={handleMouseMove}
-                onMouseUp={handleMouseUp}
-                onMouseLeave={handleMouseUp}
-                onTouchStart={handleTouchStart}
-                onTouchMove={handleTouchMove}
-                onTouchEnd={handleTouchEnd}
+                className={`relative w-full aspect-[16/9] sm:aspect-[21/9] md:h-[380px] lg:h-[440px] bg-slate-900 overflow-hidden select-none transition-colors ${
+                  fotoCapaUrl
+                    ? "cursor-grab active:cursor-grabbing"
+                    : "cursor-pointer hover:bg-slate-800/90 group/capa"
+                }`}
+                onClick={() => {
+                  if (!fotoCapaUrl && !fazendoUploadCapa) {
+                    capaInputRef.current?.click();
+                  }
+                }}
+                onMouseDown={fotoCapaUrl ? handleMouseDown : undefined}
+                onMouseMove={fotoCapaUrl ? handleMouseMove : undefined}
+                onMouseUp={fotoCapaUrl ? handleMouseUp : undefined}
+                onMouseLeave={fotoCapaUrl ? handleMouseUp : undefined}
+                onTouchStart={fotoCapaUrl ? handleTouchStart : undefined}
+                onTouchMove={fotoCapaUrl ? handleTouchMove : undefined}
+                onTouchEnd={fotoCapaUrl ? handleTouchEnd : undefined}
+                title={fotoCapaUrl ? "Arraste para reposicionar a foto de capa" : "Clique ou toque em qualquer lugar para enviar a foto de capa"}
               >
                 {fotoCapaUrl ? (
                   <Image
@@ -674,12 +757,24 @@ export function TalentoCadastroWizard({
                     className="object-cover transition-none pointer-events-none"
                   />
                 ) : (
-                  <div className="w-full h-full bg-gradient-to-r from-slate-900 via-amber-950/40 to-slate-900 flex flex-col items-center justify-center text-white/80 p-4 text-center">
-                    <Camera className="w-8 h-8 text-amber-400 mb-2" />
-                    <span className="text-sm font-bold text-white">Adicione uma Foto de Capa Panorâmica</span>
-                    <span className="text-xs text-slate-400 mt-0.5 max-w-sm">
-                      Dica: Escolha uma foto horizontal (estilo banner). Após o envio, você pode arrastar para reposicionar.
+                  <div className="w-full h-full bg-gradient-to-r from-slate-900 via-amber-950/40 to-slate-900 flex flex-col items-center justify-center text-white/90 p-5 text-center cursor-pointer">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-amber-500/20 border-2 border-amber-400/80 flex items-center justify-center mb-3 group-hover/capa:scale-110 group-hover/capa:bg-amber-500/30 transition-all shadow-lg">
+                      {fazendoUploadCapa ? (
+                        <Loader2 className="w-8 h-8 sm:w-10 sm:h-10 text-amber-400 animate-spin" />
+                      ) : (
+                        <Camera className="w-8 h-8 sm:w-10 sm:h-10 text-amber-400" />
+                      )}
+                    </div>
+                    <span className="text-sm sm:text-base md:text-lg font-black text-white">
+                      {fazendoUploadCapa ? "Enviando Imagem de Capa..." : "Toque aqui para Adicionar Foto de Capa Panorâmica"}
                     </span>
+                    <span className="text-xs text-amber-200/90 mt-1 max-w-sm">
+                      Dica: Foto horizontal (estilo banner). Clique em qualquer parte deste retângulo para enviar!
+                    </span>
+                    <div className="mt-3.5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md group-hover/capa:bg-amber-400 transition-colors">
+                      <Upload className="w-4 h-4" />
+                      <span>{fazendoUploadCapa ? "Carregando..." : "Selecionar Foto de Capa"}</span>
+                    </div>
                   </div>
                 )}
 
@@ -752,17 +847,26 @@ export function TalentoCadastroWizard({
                     </div>
                   )}
 
-                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-amber-400/50 text-amber-300 font-bold text-xs cursor-pointer shadow-lg transition-all">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      capaInputRef.current?.click();
+                    }}
+                    disabled={fazendoUploadCapa}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-amber-400/50 text-amber-300 font-bold text-xs cursor-pointer shadow-lg transition-all active:scale-95"
+                  >
                     <Camera className="w-3.5 h-3.5" />
                     <span>{fazendoUploadCapa ? "Enviando..." : fotoCapaUrl ? "Trocar Imagem de Capa" : "Adicionar Imagem de Capa"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleUploadCapa}
-                      disabled={fazendoUploadCapa}
-                      className="hidden"
-                    />
-                  </label>
+                  </button>
+                  <input
+                    ref={capaInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadCapa}
+                    disabled={fazendoUploadCapa}
+                    className="hidden"
+                  />
                 </div>
               </div>
 
@@ -772,13 +876,30 @@ export function TalentoCadastroWizard({
                   {/* Coluna Principal: Avatar + Formulário de Dados */}
                   <div className="lg:col-span-8 space-y-6">
                     <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-md space-y-6">
-                      {/* Avatar com Arraste Interativo do Rosto */}
+                      {/* Avatar com Arraste Interativo do Rosto e Clique Direto para Upload */}
                       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-slate-100">
                         <div className="flex flex-col items-center gap-2 shrink-0">
+                          {/* Input Invisível da Foto de Perfil */}
+                          <input
+                            ref={fotoInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleUploadFoto}
+                            disabled={fazendoUploadFoto}
+                            className="hidden"
+                          />
+
                           <div
-                            className={`relative w-32 h-32 sm:w-36 sm:h-36 rounded-3xl overflow-hidden border-4 border-white shadow-2xl bg-slate-100 shrink-0 select-none ${
-                              fotoUrl ? "cursor-grab active:cursor-grabbing group/avatar" : ""
+                            className={`relative w-32 h-32 sm:w-36 sm:h-36 rounded-3xl overflow-hidden border-4 border-white shadow-2xl bg-slate-100 shrink-0 select-none transition-all ${
+                              fotoUrl
+                                ? "cursor-grab active:cursor-grabbing group/avatar"
+                                : "cursor-pointer hover:border-amber-400 hover:shadow-amber-500/20 group/avatar-empty"
                             }`}
+                            onClick={() => {
+                              if (!fotoUrl && !fazendoUploadFoto) {
+                                fotoInputRef.current?.click();
+                              }
+                            }}
                             onMouseDown={fotoUrl ? handleFotoMouseDown : undefined}
                             onMouseMove={fotoUrl ? handleFotoMouseMove : undefined}
                             onMouseUp={fotoUrl ? handleFotoMouseUp : undefined}
@@ -786,7 +907,11 @@ export function TalentoCadastroWizard({
                             onTouchStart={fotoUrl ? handleFotoTouchStart : undefined}
                             onTouchMove={fotoUrl ? handleFotoTouchMove : undefined}
                             onTouchEnd={fotoUrl ? handleFotoTouchEnd : undefined}
-                            title={fotoUrl ? "Clique e arraste verticalmente para ajustar o enquadramento do rosto" : undefined}
+                            title={
+                              fotoUrl
+                                ? "Clique e arraste verticalmente para ajustar o enquadramento do rosto"
+                                : "Clique ou toque para escolher sua foto de perfil"
+                            }
                           >
                             {fotoUrl ? (
                               <>
@@ -811,11 +936,40 @@ export function TalentoCadastroWizard({
                                     {fotoPosicaoY}%
                                   </span>
                                 </div>
+
+                                {/* Botão flutuante na quina do avatar para trocar foto rapidamente */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    fotoInputRef.current?.click();
+                                  }}
+                                  disabled={fazendoUploadFoto}
+                                  className="absolute bottom-1.5 right-1.5 z-30 p-2 rounded-2xl bg-amber-500 text-slate-950 shadow-md hover:bg-amber-400 transition-transform active:scale-90 cursor-pointer pointer-events-auto border-2 border-white"
+                                  title="Trocar Foto de Perfil"
+                                >
+                                  {fazendoUploadFoto ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Camera className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
                               </>
                             ) : (
-                              <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-xs p-2 text-center bg-slate-50">
-                                <Camera className="w-6 h-6 text-slate-400 mb-1" />
-                                <span>Sem Foto de Perfil</span>
+                              <div className="w-full h-full flex flex-col items-center justify-center text-slate-600 text-xs p-3 text-center bg-gradient-to-b from-amber-50/70 to-slate-100 cursor-pointer group-hover/avatar-empty:bg-amber-100/70 transition-colors">
+                                <div className="w-11 h-11 rounded-full bg-amber-500/20 text-amber-700 flex items-center justify-center mb-1.5 group-hover/avatar-empty:scale-110 transition-transform shadow-xs">
+                                  {fazendoUploadFoto ? (
+                                    <Loader2 className="w-5 h-5 text-amber-600 animate-spin" />
+                                  ) : (
+                                    <Camera className="w-5 h-5 text-amber-600" />
+                                  )}
+                                </div>
+                                <span className="font-black text-slate-900 text-[11px] leading-tight">
+                                  {fazendoUploadFoto ? "Enviando..." : "Toque para Escolher Foto *"}
+                                </span>
+                                <span className="text-[10px] text-amber-700 font-bold mt-0.5">
+                                  Clique aqui
+                                </span>
                               </div>
                             )}
                           </div>
@@ -867,17 +1021,19 @@ export function TalentoCadastroWizard({
                           )}
 
                           {/* Botão de Upload da Foto de Perfil */}
-                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer transition-all shadow-xs mt-1">
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>{fazendoUploadFoto ? "Enviando..." : fotoUrl ? "Trocar Foto" : "Adicionar Foto de Perfil"}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={handleUploadFoto}
-                              disabled={fazendoUploadFoto}
-                              className="hidden"
-                            />
-                          </label>
+                          <button
+                            type="button"
+                            onClick={() => fotoInputRef.current?.click()}
+                            disabled={fazendoUploadFoto}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer transition-all shadow-xs mt-1 active:scale-95"
+                          >
+                            {fazendoUploadFoto ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Upload className="w-3.5 h-3.5" />
+                            )}
+                            <span>{fazendoUploadFoto ? "Enviando..." : fotoUrl ? "Trocar Foto de Perfil" : "Adicionar Foto de Perfil"}</span>
+                          </button>
                         </div>
 
                         {/* Dados de Identificação Principais */}
@@ -1085,6 +1241,30 @@ export function TalentoCadastroWizard({
                             />
                           </div>
                         )}
+                      </div>
+
+                      {/* Botão de Ação no Fim do Formulário Principal (Ideal para Celulares e Tablets) */}
+                      <div className="pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <p className="text-xs text-slate-500 text-center sm:text-left">
+                          Revise suas fotos e informações. Você poderá editar seus dados a qualquer momento.
+                        </p>
+                        <button
+                          type="submit"
+                          disabled={salvando}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider shadow-md transition-all hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {salvando ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Salvando...</span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>{modoEdicao ? "Salvar Alterações" : "Publicar Meu Perfil"}</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                     </div>
                   </div>
