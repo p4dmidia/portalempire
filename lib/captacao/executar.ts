@@ -277,11 +277,21 @@ export async function executarCaptacao(
             continue;
           }
 
-          // 2. Extração de resumo nativo do feed RSS (se ausente, utiliza o próprio título)
+          // 2. Extração de conteúdo e resumo nativo do feed RSS
+          const rawContentEncoded =
+            ((item as Record<string, unknown>).contentEncoded as string) ||
+            ((item as Record<string, unknown>)["content:encoded"] as string) ||
+            "";
+          const rawContent = item.content || "";
+          const conteudoCompletoFeed =
+            rawContentEncoded && rawContentEncoded.length > rawContent.length
+              ? rawContentEncoded
+              : rawContent;
+
           const rawResumo = decodificarEntidadesHtml(
-            item.contentSnippet || item.summary || item.description || item.content || ""
+            item.contentSnippet || item.summary || item.description || conteudoCompletoFeed || ""
           );
-          const resumoLimpo = limparResumo(rawResumo, 400);
+          const resumoLimpo = limparResumo(rawResumo, 380);
           let resumoFinal = resumoLimpo || rawTitulo;
 
           // 3. Extração da imagem nativa do feed RSS
@@ -307,10 +317,11 @@ export async function executarCaptacao(
 
           let tituloFinal = rawTitulo;
           let subtituloFinal: string | null = null;
+          // Usa o conteúdo completo do feed (se houver) ou o resumo textual completo SEM truncamento rígido
           let conteudoHtmlFinal: string =
-            item.content && item.content.length > 50
-              ? item.content
-              : (resumoFinal ? `<p>${resumoFinal}</p>` : `<p>${rawTitulo}</p>`);
+            conteudoCompletoFeed && conteudoCompletoFeed.length > 80
+              ? conteudoCompletoFeed
+              : (rawResumo ? `<p>${rawResumo}</p>` : `<p>${rawTitulo}</p>`);
 
           if (reescritaAtiva) {
             const cidadeEncontrada = cidades.find(

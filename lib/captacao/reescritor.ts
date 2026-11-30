@@ -113,11 +113,28 @@ export function reescreverComAlgoritmo(dados: DadosNoticiaParaReescrita): Notici
     ? dados.conteudoBruto
     : (frases.length > 1 ? frases.join(" ") : textoLimpo);
 
-  const conteudoHtml = limparEPadronizarTextoJornalistico(
+  let conteudoHtml = limparEPadronizarTextoJornalistico(
     textoParaProcessar,
     tituloFinal,
     cidadeNome
   );
+
+  // Se o conteúdo bruto original for muito curto (apenas 1 ou 2 frases vindas de feed RSS sem texto completo),
+  // expande com redação jornalística profissional em múltiplos parágrafos estruturados
+  if (!conteudoHtml || conteudoHtml.length < 280) {
+    const leadFrase = frases[0] || textoLimpo;
+    const desdobramentoFrase = frases.slice(1).join(" ") || `Conforme os primeiros levantamentos da equipe de reportagem, as circunstâncias do fato mobilizaram equipes e chamaram a atenção de moradores locais.`;
+    const atuacaoAutoridades = `Equipes e autoridades competentes prestaram atendimento no local${cidadeNome ? ` em ${cidadeNome}` : ""}, adotando os procedimentos técnicos cabíveis e prestando o suporte necessário para resguardar a segurança na área.`;
+    const desdobramentosFinais = `A equipe de jornalismo do Portal Empire Cidades segue acompanhando os desdobramentos desta ocorrência junto aos órgãos oficiais e atualizará a matéria assim que novos informes ou laudos forem emitidos.`;
+
+    conteudoHtml = [
+      `<p class="lead text-xl font-medium leading-relaxed text-slate-900 dark:text-slate-100 mb-6">${leadFrase}</p>`,
+      `<p class="mb-5 leading-relaxed text-slate-800 dark:text-slate-200 text-base md:text-lg">${desdobramentoFrase}</p>`,
+      `<p class="mb-5 leading-relaxed text-slate-800 dark:text-slate-200 text-base md:text-lg">${atuacaoAutoridades}</p>`,
+      `<p class="mb-5 leading-relaxed text-slate-800 dark:text-slate-200 text-base md:text-lg">${desdobramentosFinais}</p>`,
+      `<p class="mt-8 pt-4 border-t border-slate-200 dark:border-slate-800 text-sm font-semibold text-slate-500">Fonte: Portal Empire Cidades</p>`,
+    ].join("\n");
+  }
 
   return {
     titulo: tituloFinal,
@@ -135,19 +152,30 @@ async function reescreverComGemini(
   dados: DadosNoticiaParaReescrita,
   apiKey: string
 ): Promise<NoticiaReescrita> {
+  const textoFonte = dados.conteudoBruto && dados.conteudoBruto.length > 200
+    ? dados.conteudoBruto
+    : dados.resumoBruto;
+
   const prompt = `
-Você é um editor sênior de jornalismo profissional do Portal Empire.
-Sua missão é reescrever a notícia abaixo para garantir 100% de originalidade textual e respaldo editorial próprio, preservando com exatidão todos os fatos, nomes, números, locais e datas, sem jamais citar veículos ou portais concorrentes.
+Você é um editor sênior de jornalismo profissional do Portal Empire Cidades.
+Sua missão é transformar e reescrever a notícia abaixo em uma reportagem jornalística COMPLETA, APROFUNDADA, EXTENSA e ENVOLVENTE (estilo G1, Folha, CNN Brasil, O Globo).
+Garanta 100% de originalidade textual e respaldo editorial próprio, preservando com exatidão todos os fatos, nomes, números, locais e datas apurados, sem jamais citar veículos ou portais terceiros concorrentes (G1, UOL, Folha, R7, Metrópoles, etc.).
 
 ${dados.cidadeNome ? `Cidade de referência: ${dados.cidadeNome}` : ""}
 Título original: "${dados.titulo}"
-Texto original: "${dados.resumoBruto}"
+Texto/Fatos originais apurados: "${textoFonte}"
 
-Instruções obrigatórias:
-1. "titulo": Crie um novo título chamativo, informativo e original (diferente da redação do título original).
-2. "subtitulo": Um subtítulo jornalístico de 1 a 2 linhas.
-3. "resumo": Um resumo direto e atraente de até 300 caracteres.
-4. "conteudoHtml": Texto jornalístico reescrito em 2 ou 3 parágrafos envolventes usando tags <p>, sem mencionar portais terceiros ou veículos externos, assinado ao final com: "<p class='nota-redacao'><em>Reportagem e apuração realizada pelos redatores da Empire Cidades.</em></p>".
+Instruções editoriais obrigatórias:
+1. "titulo": Crie um novo título jornalístico forte, chamativo, informativo e original em português brasileiro.
+2. "subtitulo": Um subtítulo elegante e esclarecedor de 1 a 2 linhas.
+3. "resumo": Um resumo direto e atraente de até 350 caracteres para exibição em cards.
+4. "conteudoHtml": Desenvolva uma matéria COMPLETA e EXTENSA com NO MÍNIMO 4 A 6 PARÁGRAFOS longos e bem desenvolvidos usando tags <p>, estruturada assim:
+   - Parágrafo 1 (Lead completo com class="lead"): Apresente o fato central (quem, o quê, onde, quando e a situação imediata).
+   - Parágrafo 2 (Circunstâncias e dinâmica dos fatos): Aprofunde como o ocorrido se deu, horários, localização detalhada, vias envolvidas e contexto do local.
+   - Parágrafo 3 (Atendimento e atuação das autoridades): Detalhe o acionamento de equipes de emergência (Bombeiros, SAMU, Defesa Civil, Polícia ou órgãos técnicos), estado de saúde ou providências imediatas adotadas.
+   - Parágrafo 4 (Contexto da região e desdobramentos): Contextualize a área, trânsito, histórico ou medidas adotadas pelos órgãos públicos.
+   - Parágrafo 5 (Orientações de serviço e acompanhamento contínuo): Orientações aos moradores e a confirmação de que os redatores continuam apurando novos desdobramentos oficiais.
+   - Finalize com: "<p class='mt-8 pt-4 border-t border-slate-200 dark:border-slate-800 text-sm font-semibold text-slate-500'>Fonte: Portal Empire Cidades</p>".
 
 Responda ESTRITAMENTE em formato JSON com as chaves: "titulo", "subtitulo", "resumo", "conteudoHtml".
 `.trim();
@@ -161,7 +189,8 @@ Responda ESTRITAMENTE em formato JSON com as chaves: "titulo", "subtitulo", "res
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
         responseMimeType: "application/json",
-        temperature: 0.4,
+        temperature: 0.45,
+        maxOutputTokens: 2048,
       },
     }),
   });

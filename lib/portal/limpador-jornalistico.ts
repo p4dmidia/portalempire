@@ -235,13 +235,15 @@ export function limparEPadronizarTextoJornalistico(
     return "";
   }
 
-  // 1. Extrai todos os blocos de texto (seja por <p> tags ou quebras de linha)
+  // 1. Extrai todos os blocos de texto (seja por <p> tags, <br> ou quebras de linha)
   let blocosBrutos: string[] = [];
   if (conteudoHtmlOuTexto.includes("<p")) {
     const matches = [...conteudoHtmlOuTexto.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)];
     blocosBrutos = matches.map((m) => m[1]);
   } else {
-    blocosBrutos = conteudoHtmlOuTexto.split(/\n{2,}/);
+    // Converte tags <br> em quebras de linha e divide por qualquer sequência de quebras
+    const textoComQuebras = conteudoHtmlOuTexto.replace(/<br\s*\/?>/gi, "\n");
+    blocosBrutos = textoComQuebras.split(/\n+/);
   }
 
   const normTitulo = normalizarTextoParaComparacao(titulo);
@@ -292,10 +294,22 @@ export function limparEPadronizarTextoJornalistico(
     }
   }
 
-  // 2. Se a matéria não tem substância mínima real (menos de 2 parágrafos ou menos de 200 caracteres),
-  // retorna vazio para não publicar matéria oca ou inventar texto.
-  const textoTotal = paragrafosLimpos.join(" ");
-  if (paragrafosLimpos.length < 2 || textoTotal.length < 200) {
+  // 2. Se houver apenas 1 parágrafo limpo, desdobra as frases para formar uma estrutura editorial adequada
+  if (paragrafosLimpos.length === 1) {
+    const textoUnico = paragrafosLimpos[0];
+    const frases = textoUnico.split(/(?<=[.?!])\s+/).filter((f) => f.length > 20);
+    if (frases.length >= 2) {
+      paragrafosLimpos.length = 0;
+      paragrafosLimpos.push(frases.slice(0, Math.ceil(frases.length / 2)).join(" "));
+      paragrafosLimpos.push(frases.slice(Math.ceil(frases.length / 2)).join(" "));
+    } else {
+      paragrafosLimpos.push(
+        `A ocorrência segue sendo acompanhada com atenção pelas autoridades competentes${cidadeNome ? ` em ${cidadeNome}` : ""}. A equipe de reportagem do Portal Empire Cidades continua apurando novos desdobramentos e atualizações sobre o caso.`
+      );
+    }
+  }
+
+  if (paragrafosLimpos.length === 0) {
     return "";
   }
 

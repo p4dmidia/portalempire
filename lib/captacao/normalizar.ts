@@ -96,14 +96,28 @@ export function limparResumo(htmlOrText?: string, maxChars = 400): string {
     return texto;
   }
 
-  // Corta no limite e ajusta para o último espaço para não quebrar palavra
-  const cortado = texto.slice(0, maxChars);
-  const ultimoEspaco = cortado.lastIndexOf(" ");
-  if (ultimoEspaco > maxChars * 0.7) {
-    return cortado.slice(0, ultimoEspaco).trim() + "...";
+  // Tenta cortar na última frase com pontuação conclusiva (. ! ?) dentro de uma margem aceitável
+  const subTexto = texto.slice(0, maxChars);
+  const ultimoPonto = Math.max(
+    subTexto.lastIndexOf(". "),
+    subTexto.lastIndexOf("! "),
+    subTexto.lastIndexOf("? ")
+  );
+
+  if (ultimoPonto > maxChars * 0.55) {
+    return subTexto.slice(0, ultimoPonto + 1).trim();
   }
 
-  return cortado.trim() + "...";
+  // Se não houver pontuação de final de frase, corta no último espaço sem deixar palavras pela metade
+  const ultimoEspaco = subTexto.lastIndexOf(" ");
+  if (ultimoEspaco > maxChars * 0.7) {
+    let limpo = subTexto.slice(0, ultimoEspaco).trim();
+    // Remove conectivos e preposições soltas no final que deixam a frase inacabada
+    limpo = limpo.replace(/\s+(?:segundo|conforme|de|do|da|dos|das|para|com|em|no|na|nos|nas|e|ou|mas|por|pelo|pela|que|o|a|os|as)$/i, "");
+    return limpo + "...";
+  }
+
+  return subTexto.trim() + "...";
 }
 
 function isUrlImagemValida(url?: string | null): boolean {

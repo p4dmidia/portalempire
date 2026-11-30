@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import type { CategoriaData, CidadeData, PortalData } from "@/lib/portal/queries";
-import { Search, Menu, X, ChevronDown, Tag, ShoppingBag, BookOpen, Tv, Radio, Star } from "lucide-react";
+import { Search, Menu, X, ChevronDown, Tag, ShoppingBag, BookOpen, Tv, Radio, Star, Check } from "lucide-react";
 import { WidgetClimaHeader } from "@/components/portal/WidgetClimaHeader";
 
 const TEMAS_EDITORIAIS = [
@@ -29,12 +29,30 @@ export function Header({ portal, categorias, cidades }: HeaderProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [isTemasDropdownOpen, setIsTemasDropdownOpen] = useState(false);
+  const temasDropdownRef = useRef<HTMLDivElement>(null);
 
   // Fecha dropdowns ao mudar de rota
   useEffect(() => {
     setIsMobileMenuOpen(false);
     setIsSearchOpen(false);
+    setIsTemasDropdownOpen(false);
   }, [pathname]);
+
+  // Fecha menu dropdown de temas ao clicar fora
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (temasDropdownRef.current && !temasDropdownRef.current.contains(event.target as Node)) {
+        setIsTemasDropdownOpen(false);
+      }
+    };
+    if (isTemasDropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isTemasDropdownOpen]);
 
   // Foca no input quando abre busca
   useEffect(() => {
@@ -459,10 +477,58 @@ export function Header({ portal, categorias, cidades }: HeaderProps) {
     </div>
 
       {/* 2. Barra de Temas e Editorias em Destaque no Cabeçalho + Clima das Cidades */}
-      <div className="bg-[#0b0e17] border-t border-white/5 border-b border-black/40 py-1 sm:py-1.5 px-4 shadow-inner overflow-hidden">
+      <div className="bg-[#0b0e17] border-t border-white/5 border-b border-black/40 py-1 sm:py-1.5 px-4 shadow-inner overflow-visible relative z-30">
         <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
-          {/* Temas em Alta (com scroll horizontal) */}
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none whitespace-nowrap min-w-0 flex-1">
+          {/* Dropdown Mobile para Temas em Alta (Menu sanduíche/dropdown no celular) */}
+          <div className="relative md:hidden shrink-0" ref={temasDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setIsTemasDropdownOpen(!isTemasDropdownOpen)}
+              className="flex items-center gap-1.5 px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-bold tracking-wide transition-colors cursor-pointer border border-white/10 shadow-sm"
+              aria-label="Selecionar Tema em Alta"
+              aria-expanded={isTemasDropdownOpen}
+            >
+              <Menu className="w-3.5 h-3.5 text-slate-300" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#c8102e] animate-pulse shrink-0" />
+              <span className="text-white font-extrabold uppercase text-[10px] tracking-wider">Temas</span>
+              <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform duration-200 ${isTemasDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isTemasDropdownOpen && (
+              <div className="absolute left-0 top-full mt-1.5 w-52 bg-[#0d121f] border border-white/15 rounded-lg shadow-2xl py-1.5 z-50 backdrop-blur-md">
+                <div className="px-3 py-1 border-b border-white/10 mb-1 flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#c8102e] flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#c8102e]" />
+                    Temas em Alta
+                  </span>
+                  <span className="text-[9px] text-slate-400">Selecione</span>
+                </div>
+                <div className="max-h-64 overflow-y-auto py-0.5">
+                  {TEMAS_EDITORIAIS.map((tema) => {
+                    const isActive = pathname === `/categoria/${tema.slug}`;
+                    return (
+                      <Link
+                        key={tema.slug}
+                        href={`/categoria/${tema.slug}`}
+                        onClick={() => setIsTemasDropdownOpen(false)}
+                        className={`flex items-center justify-between px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          isActive
+                            ? "bg-[#c8102e] text-white"
+                            : "text-slate-200 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        <span>{tema.nome}</span>
+                        {isActive && <Check className="w-3.5 h-3.5 text-white" />}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Temas em Alta (com scroll horizontal no desktop e tablet) */}
+          <div className="hidden md:flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none whitespace-nowrap min-w-0 flex-1">
             <span className="text-[#c8102e] font-black uppercase text-[10.5px] sm:text-[11px] tracking-wider shrink-0 flex items-center gap-1.5 pr-2.5 border-r border-white/10">
               <span className="w-2 h-2 rounded-full bg-[#c8102e] animate-pulse" />
               Temas em Alta:
