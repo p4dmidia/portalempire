@@ -12,13 +12,13 @@ export function Footer({ portal, categorias }: FooterProps) {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-slate-950 text-slate-400 text-xs border-t border-slate-800 mt-16">
+    <footer className="bg-black text-slate-400 text-xs border-t border-white/10 mt-16">
       <div className="max-w-7xl mx-auto px-4 py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-12">
           {/* Coluna 1: Sobre */}
           <div className="space-y-4">
             <Link href="/" className="inline-flex items-center group">
-              <div className="bg-slate-950 p-1 rounded-xl border border-slate-800 shadow-sm group-hover:border-amber-500/50 transition-all">
+              <div className="bg-black p-1 rounded-xl border border-transparent group-hover:border-amber-500/40 transition-all">
                 <Image
                   src={portal?.logo_url || "/logo.png"}
                   alt={portal?.nome || "Empire Cidades — Portal de Notícias"}
@@ -37,7 +37,7 @@ export function Footer({ portal, categorias }: FooterProps) {
                 href={portal?.redes_sociais?.instagram || "#"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-primary transition-colors p-2 bg-slate-900 rounded-full"
+                className="hover:text-primary transition-colors p-2 bg-neutral-900 hover:bg-neutral-800 rounded-full"
                 aria-label="Instagram"
               >
                 <Instagram className="w-4 h-4" />
@@ -46,7 +46,7 @@ export function Footer({ portal, categorias }: FooterProps) {
                 href={portal?.redes_sociais?.facebook || "#"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-primary transition-colors p-2 bg-slate-900 rounded-full"
+                className="hover:text-primary transition-colors p-2 bg-neutral-900 hover:bg-neutral-800 rounded-full"
                 aria-label="Facebook"
               >
                 <Facebook className="w-4 h-4" />
@@ -55,7 +55,7 @@ export function Footer({ portal, categorias }: FooterProps) {
                 href={portal?.redes_sociais?.youtube || "#"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-primary transition-colors p-2 bg-slate-900 rounded-full"
+                className="hover:text-primary transition-colors p-2 bg-neutral-900 hover:bg-neutral-800 rounded-full"
                 aria-label="YouTube"
               >
                 <Youtube className="w-4 h-4" />
@@ -64,7 +64,7 @@ export function Footer({ portal, categorias }: FooterProps) {
                 href={portal?.redes_sociais?.twitter || "#"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-primary transition-colors p-2 bg-slate-900 rounded-full"
+                className="hover:text-primary transition-colors p-2 bg-neutral-900 hover:bg-neutral-800 rounded-full"
                 aria-label="Twitter"
               >
                 <Twitter className="w-4 h-4" />
@@ -139,14 +139,14 @@ export function Footer({ portal, categorias }: FooterProps) {
             </p>
             <Link
               href="/login"
-              className="inline-flex items-center justify-center w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2 px-4 rounded-lg border border-slate-800 transition-colors"
+              className="inline-flex items-center justify-center w-full bg-neutral-900 hover:bg-neutral-800 text-white font-semibold py-2 px-4 rounded-lg border border-white/10 transition-colors"
             >
               Acessar Painel
             </Link>
           </div>
         </div>
 
-        <div className="pt-8 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-slate-500">
+        <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-slate-500">
           <p>© {currentYear} {portal?.nome || "Portal Empire"}. Todos os direitos reservados.</p>
           <div className="flex items-center gap-4">
             <Link href="/privacidade" className="hover:text-slate-300 transition-colors">

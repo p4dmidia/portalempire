@@ -94,9 +94,9 @@ export function Header({ portal, categorias, cidades }: HeaderProps) {
   const cidadesDestaque = cidades.filter((c) => c.destaque_menu).slice(0, 8);
 
   return (
-    <header className="sticky top-0 z-50 bg-[#111622] text-white shadow-lg">
+    <header className="sticky top-0 z-50 bg-black text-white shadow-lg">
       {/* 1. Barra Principal de Navegação (Fixa no Topo, 58px) */}
-      <div className="bg-[#111622] text-white border-t-[3px] border-[#c8102e]">
+      <div className="bg-black text-white border-t-[3px] border-[#c8102e]">
         <div className="max-w-[1440px] w-full mx-auto px-2.5 sm:px-4 flex items-center justify-between gap-1.5 xl:gap-3 h-[58px]">
           {/* Logo */}
           <Link href="/" className="inline-flex items-center shrink-0 py-1 mr-1">
@@ -477,7 +477,7 @@ export function Header({ portal, categorias, cidades }: HeaderProps) {
     </div>
 
       {/* 2. Barra de Temas e Editorias em Destaque no Cabeçalho + Clima das Cidades */}
-      <div className="bg-[#0b0e17] border-t border-white/5 border-b border-black/40 py-1 sm:py-1.5 px-4 shadow-inner overflow-visible relative z-30">
+      <div className="bg-black border-t border-white/10 border-b border-white/10 py-1 sm:py-1.5 px-4 shadow-inner overflow-visible relative z-30">
         <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
           {/* Dropdown Mobile para Temas em Alta (Menu sanduíche/dropdown no celular) */}
           <div className="relative md:hidden shrink-0" ref={temasDropdownRef}>
@@ -495,7 +495,7 @@ export function Header({ portal, categorias, cidades }: HeaderProps) {
             </button>
 
             {isTemasDropdownOpen && (
-              <div className="absolute left-0 top-full mt-1.5 w-52 bg-[#0d121f] border border-white/15 rounded-lg shadow-2xl py-1.5 z-50 backdrop-blur-md">
+              <div className="absolute left-0 top-full mt-1.5 w-52 bg-black border border-white/15 rounded-lg shadow-2xl py-1.5 z-50 backdrop-blur-md">
                 <div className="px-3 py-1 border-b border-white/10 mb-1 flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-wider text-[#c8102e] flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#c8102e]" />
@@ -586,7 +586,7 @@ export function Header({ portal, categorias, cidades }: HeaderProps) {
       {/* 4. Modal de Busca Elegante */}
       {isSearchOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 px-4 animate-in fade-in duration-150">
-          <div className="bg-[#111622] border border-white/10 rounded-2xl p-6 w-full max-w-xl shadow-2xl space-y-4">
+          <div className="bg-black border border-white/15 rounded-2xl p-6 w-full max-w-xl shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Pesquisar no Empire Cidades
@@ -633,7 +633,7 @@ export function Header({ portal, categorias, cidades }: HeaderProps) {
 
       {/* 5. Menu Mobile Drawer */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden border-t border-white/10 bg-[#111622] max-h-[85vh] overflow-y-auto px-5 py-6 space-y-5">
+        <div className="lg:hidden border-t border-white/10 bg-black max-h-[85vh] overflow-y-auto px-5 py-6 space-y-5">
           <form onSubmit={handleSearchSubmit} className="relative mb-4">
             <input
               type="text"

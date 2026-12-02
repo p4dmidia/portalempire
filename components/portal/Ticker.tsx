@@ -18,7 +18,7 @@ export function Ticker({ materias }: TickerProps) {
       : materias;
 
   return (
-    <div className="bg-[#0e131f] text-white text-[13px] border-t-2 border-[#c8102e] border-b border-white/5 py-1.5 px-4 overflow-hidden select-none">
+    <div className="bg-black text-white text-[13px] border-t-2 border-[#c8102e] border-b border-white/10 py-1.5 px-4 overflow-hidden select-none">
       <div className="max-w-[1300px] mx-auto flex items-center gap-4">
         {/* Tag Urgente */}
         <div className="flex items-center gap-1.5 bg-black/40 text-white border border-white/10 font-black uppercase px-2.5 py-0.5 rounded text-[11px] shrink-0 tracking-wider z-10 shadow-sm">

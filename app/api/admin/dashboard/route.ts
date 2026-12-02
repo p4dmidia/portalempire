@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calcularVisualizacoesRealistas } from "@/lib/portal/views-realistas";
+import { obterInicioDoDiaBrasiliaISO, obterInicioDoMesBrasiliaISO } from "@/lib/utils/date-format";
 
 export async function GET() {
   try {
@@ -13,13 +14,14 @@ export async function GET() {
     const supabaseAdmin = createAdminClient();
 
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    const startOfToday = obterInicioDoDiaBrasiliaISO(now);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const firstDayOfMonth = obterInicioDoMesBrasiliaISO(now);
 
     const [
       { count: materiasHoje },
       { count: materiasSemana },
+      { count: materiasManuais },
       { data: topMateriasData },
       { data: totalViewsData },
       { data: fontesRssData },
@@ -41,6 +43,12 @@ export async function GET() {
         .select("id", { count: "exact", head: true })
         .eq("status", "publicado")
         .gte("publicado_em", sevenDaysAgo),
+
+      // 2b. Matérias manuais/autorais (nunca são excluídas na limpeza automática)
+      supabaseAdmin
+        .from("materias")
+        .select("id", { count: "exact", head: true })
+        .neq("origem", "captacao"),
 
       // 3. Top 5 matérias
       supabaseAdmin
@@ -97,6 +105,7 @@ export async function GET() {
       (acc, f) => acc + (f.total_importadas || 0),
       0
     );
+    const totalHistoricoMaterias = totalImportadasRss + (materiasManuais || 0);
     const fontesComErro = fontesRssData?.filter((f) => f.ultimo_status === "erro").length || 0;
 
     const receitaMesTotal = (pedidosMesData || []).reduce(
@@ -138,6 +147,7 @@ export async function GET() {
       materias: {
         hoje: materiasHoje || 0,
         semana: materiasSemana || 0,
+        totalHistorico: totalHistoricoMaterias,
         totalVisualizacoes,
         topMaterias: (topMateriasData || []).map((m: any) => ({
           ...m,

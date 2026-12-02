@@ -96,7 +96,7 @@ export async function enviarEmailAnuncioAtivado(dados: {
       <div style="background-color: #f0fdf4; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #bbf7d0;">
         <p style="margin: 0; font-size: 14px; color: #166534;">Período de Veiculação:</p>
         <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold; color: #15803d;">
-          ${new Date(dados.inicioEm).toLocaleDateString("pt-BR")} até ${new Date(dados.fimEm).toLocaleDateString("pt-BR")}
+          ${new Date(dados.inicioEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} até ${new Date(dados.fimEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
         </p>
       </div>
       <p>Agradecemos a parceria! Você receberá relatórios periódicos com impressões e cliques do seu anúncio.</p>
@@ -123,7 +123,7 @@ export async function enviarEmailAvisoVencimento(dados: {
     <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
       <h2 style="color: #f59e0b;">⏳ Sua Campanha está Próxima do Vencimento</h2>
       <p>Olá, <strong>${dados.nomeCliente}</strong>,</p>
-      <p>Informamos que o seu anúncio <strong>"${dados.tituloAnuncio}"</strong> encerra a veiculação em <strong>${new Date(dados.fimEm).toLocaleDateString("pt-BR")}</strong> (em 3 dias).</p>
+      <p>Informamos que o seu anúncio <strong>"${dados.tituloAnuncio}"</strong> encerra a veiculação em <strong>${new Date(dados.fimEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</strong> (em 3 dias).</p>
       <p>Deseja renovar sua campanha publicitária para garantir a continuidade do seu espaço com condições especiais?</p>
       <p>Entre em contato com nossa equipe comercial ou com o colunista responsável para solicitar a renovação.</p>
     </div>

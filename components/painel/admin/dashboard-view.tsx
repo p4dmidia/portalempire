@@ -20,6 +20,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Users,
+  History,
 } from "lucide-react";
 
 
@@ -27,6 +28,7 @@ interface AdminDashboardData {
   materias: {
     hoje: number;
     semana: number;
+    totalHistorico: number;
     totalVisualizacoes: number;
     topMaterias: Array<{
       id: string;
@@ -111,8 +113,8 @@ export function AdminDashboardView() {
     return (
       <div className="space-y-6 animate-pulse">
         <div className="h-10 bg-slate-200 dark:bg-slate-800 rounded-lg w-1/3" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+          {[...Array(5)].map((_, i) => (
             <div key={i} className="h-32 bg-slate-200 dark:bg-slate-800 rounded-2xl" />
           ))}
         </div>
@@ -125,7 +127,7 @@ export function AdminDashboardView() {
   }
 
   const {
-    materias = { hoje: 0, semana: 0, totalVisualizacoes: 0, topMaterias: [] },
+    materias = { hoje: 0, semana: 0, totalHistorico: 0, totalVisualizacoes: 0, topMaterias: [] },
     captacao = { fontesTotal: 0, fontesAtivas: 0, fontesComErro: 0, totalImportadas: 0, ultimoLog: null },
     financeiro = { receitaMesTotal: 0, comissaoMesTotal: 0, liquidoColunistasMes: 0, totalPedidosMes: 0 },
     publicidade = { anunciosAtivos: 0, anunciosAguardando: 0, totalAnuncios: 0, totalImpressoes: 0, totalCliques: 0 },
@@ -171,7 +173,7 @@ export function AdminDashboardView() {
       </div>
 
       {/* Grid de KPIs Principais */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {/* Card 1: Matérias */}
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col justify-between shadow-sm">
           <div className="flex items-center justify-between">
@@ -190,6 +192,26 @@ export function AdminDashboardView() {
             <p className="text-xs text-slate-500 mt-1 flex items-center gap-1 font-medium">
               <TrendingUp className="w-3 h-3 text-emerald-500" />
               <strong>{materias.semana}</strong> publicadas nesta semana
+            </p>
+          </div>
+        </div>
+
+        {/* Card 2: Histórico Acumulado de Matérias */}
+        <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col justify-between shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+              Histórico de Matérias
+            </span>
+            <div className="p-2.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 rounded-xl">
+              <History className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="mt-3">
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {(materias.totalHistorico || captacao.totalImportadas).toLocaleString("pt-BR")}
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              Total acumulado publicadas até hoje
             </p>
           </div>
         </div>

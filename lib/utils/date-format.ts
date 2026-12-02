@@ -165,3 +165,45 @@ export function formatarParaInputLocal(dataInput?: string | Date | number | null
   }
 }
 
+/**
+ * Retorna o timestamp ISO (UTC) correspondente exatamente às 00:00:00 de HOJE
+ * no horário oficial de Brasília (America/Sao_Paulo, UTC-3), independente do fuso do servidor.
+ */
+export function obterInicioDoDiaBrasiliaISO(dataRef: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: FUSO_HORARIO_PADRAO,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const partes = formatter.formatToParts(dataRef);
+  const ano = partes.find((p) => p.type === "year")?.value;
+  const mes = partes.find((p) => p.type === "month")?.value;
+  const dia = partes.find((p) => p.type === "day")?.value;
+
+  if (ano && mes && dia) {
+    return new Date(`${ano}-${mes}-${dia}T00:00:00-03:00`).toISOString();
+  }
+  return new Date(dataRef.getFullYear(), dataRef.getMonth(), dataRef.getDate()).toISOString();
+}
+
+/**
+ * Retorna o timestamp ISO (UTC) correspondente exatamente às 00:00:00 do 1º dia do mês atual
+ * no horário oficial de Brasília (America/Sao_Paulo, UTC-3), independente do fuso do servidor.
+ */
+export function obterInicioDoMesBrasiliaISO(dataRef: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: FUSO_HORARIO_PADRAO,
+    year: "numeric",
+    month: "2-digit",
+  });
+  const partes = formatter.formatToParts(dataRef);
+  const ano = partes.find((p) => p.type === "year")?.value;
+  const mes = partes.find((p) => p.type === "month")?.value;
+
+  if (ano && mes) {
+    return new Date(`${ano}-${mes}-01T00:00:00-03:00`).toISOString();
+  }
+  return new Date(dataRef.getFullYear(), dataRef.getMonth(), 1).toISOString();
+}
+

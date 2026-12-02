@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calcularVisualizacoesRealistas } from "@/lib/portal/views-realistas";
+import { obterInicioDoDiaBrasiliaISO } from "@/lib/utils/date-format";
 
 export async function GET() {
   try {
@@ -13,7 +14,7 @@ export async function GET() {
     const supabaseAdmin = createAdminClient();
 
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    const startOfToday = obterInicioDoDiaBrasiliaISO(now);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
     const [
