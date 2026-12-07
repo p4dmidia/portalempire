@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "test:rls": "tsx scripts/testar-rls.ts",
     "test:fontes": "tsx scripts/testar-fontes-seed.ts",
     "test:captacao": "tsx scripts/testar-captacao.ts",
@@ -15,6 +17,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
+    "@opennextjs/cloudflare": "^1.20.20",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.49.1",
     "@tiptap/extension-image": "^3.31.4",
