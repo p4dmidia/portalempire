@@ -552,10 +552,40 @@ export async function getMaterias(options?: {
     }
 
     if (options?.search) {
-      query = query.textSearch("titulo", options.search, {
-        type: "websearch",
-        config: "portuguese",
-      });
+      const termoSeguro = options.search
+        .trim()
+        .replace(/[,()%]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (termoSeguro) {
+        const [{ data: autoresMatch }, { data: colunasMatch }] = await Promise.all([
+          supabase.from("profiles").select("id").ilike("nome", `%${termoSeguro}%`).limit(20),
+          supabase
+            .from("colunas")
+            .select("id")
+            .or(`nome.ilike.%${termoSeguro}%,descricao.ilike.%${termoSeguro}%`)
+            .limit(20),
+        ]);
+
+        const autorIds = (autoresMatch || []).map((a) => a.id).filter(Boolean);
+        const colunaIds = (colunasMatch || []).map((c) => c.id).filter(Boolean);
+
+        const orConditions = [
+          `titulo.ilike.%${termoSeguro}%`,
+          `subtitulo.ilike.%${termoSeguro}%`,
+          `resumo.ilike.%${termoSeguro}%`,
+        ];
+
+        if (autorIds.length > 0) {
+          orConditions.push(`autor_id.in.(${autorIds.join(",")})`);
+        }
+        if (colunaIds.length > 0) {
+          orConditions.push(`coluna_id.in.(${colunaIds.join(",")})`);
+        }
+
+        query = query.or(orConditions.join(","));
+      }
     }
 
     const orderField = options?.ordenarPor === "visualizacoes" ? "visualizacoes" : "publicado_em";
@@ -969,5 +999,33 @@ export async function getOrdemBlocosHome(): Promise<string[]> {
     "colunistas",
     "faixa_fontes",
   ];
+}
+
+/**
+ * Busca colunas e colunistas ativos pelo nome do colunista, título da coluna, descrição ou cidade (sem diferenciar acentos).
+ */
+export async function buscarColunas(termo: string): Promise<ColunaData[]> {
+  const normalizar = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim();
+
+  const alvo = normalizar(termo);
+  if (!alvo) return [];
+
+  const todasColunas = await getColunasAtivas();
+  return todasColunas.filter((col) => {
+    const campos = [
+      col.nome,
+      col.descricao || "",
+      col.dono?.nome || "",
+      col.cidade?.nome || "",
+    ]
+      .map(normalizar)
+      .join(" ");
+    return campos.includes(alvo);
+  });
 }
 
