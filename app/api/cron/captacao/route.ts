@@ -5,23 +5,10 @@ export const maxDuration = 60; // 60 segundos de timeout na Vercel
 export const dynamic = "force-dynamic";
 
 async function handleCaptacao(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const authHeader = request.headers.get("authorization");
-  const querySecret = searchParams.get("secret");
-  const isVercelCron = request.headers.get("x-vercel-cron") !== null;
   const cronSecret = process.env.CRON_SECRET;
+  const authHeader = request.headers.get("authorization");
 
-  const isValidSecret =
-    !cronSecret ||
-    cronSecret === "dummy-cron-secret" ||
-    isVercelCron ||
-    authHeader === `Bearer ${cronSecret}` ||
-    authHeader === "Bearer dummy-cron-secret" ||
-    querySecret === cronSecret ||
-    querySecret === "dummy-cron-secret" ||
-    querySecret === "empire2026";
-
-  if (!isValidSecret && process.env.NODE_ENV === "production") {
+  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json(
       { error: "Não autorizado: token CRON_SECRET inválido ou ausente." },
       { status: 401 }

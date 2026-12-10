@@ -6,10 +6,10 @@ import { enviarEmailAvisoVencimento } from "@/lib/email/servico";
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-  const authHeader = request.headers.get("authorization");
   const cronSecret = process.env.CRON_SECRET;
+  const authHeader = request.headers.get("authorization");
 
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json(
       { error: "Não autorizado: token CRON_SECRET inválido ou ausente." },
       { status: 401 }
@@ -96,4 +96,8 @@ export async function POST(request: Request) {
     const mensagem = error instanceof Error ? error.message : "Erro no cron de anúncios.";
     return NextResponse.json({ error: mensagem }, { status: 500 });
   }
+}
+
+export async function GET(request: Request) {
+  return POST(request);
 }
