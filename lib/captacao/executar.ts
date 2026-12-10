@@ -130,16 +130,24 @@ export async function executarCaptacao(
     };
   }
 
-  // 2. Carregar Portal ID padrão
-  const { data: portal } = await supabase
+  // 2. Carregar Portal ID padrão (independente de host/navegador — funciona no cron e no Cloudflare Workers)
+  const { data: portal, error: portalError } = await supabase
     .from("portais")
     .select("id")
     .limit(1)
-    .single();
+    .maybeSingle();
+
+  if (portalError) {
+    console.error("[Captação RSS] Erro ao consultar tabela portais:", portalError.message || portalError);
+  }
 
   const portalId = portal?.id;
   if (!portalId) {
-    throw new Error("Nenhum portal cadastrado no sistema.");
+    throw new Error(
+      portalError
+        ? `Erro ao buscar portal no Supabase: ${portalError.message}`
+        : "Nenhum portal cadastrado no sistema."
+    );
   }
 
   // 3. Carregar Cidades e Categorias para classificação

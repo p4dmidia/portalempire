@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { headers } from "next/headers";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { CIDADES_CATALOGO } from "@/lib/captacao/catalogo-portais";
 import { verificarDestaqueAtivo } from "@/lib/portal/destaques-storage";
@@ -161,21 +162,74 @@ export interface FonteRssData {
 }
 
 /**
- * Busca os dados de configuração do portal principal (com cache).
+ * Normaliza o host HTTP removendo porta e prefixo "www." (ex.: "www.empirecidades.com.br:443" -> "empirecidades.com.br").
+ */
+function normalizarHost(rawHost?: string | null): string {
+  if (!rawHost) return "";
+  return rawHost
+    .split(",")[0]
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/:\d+$/, "")
+    .replace(/^www\./, "")
+    .replace(/\/.*$/, "");
+}
+
+/**
+ * Busca os dados de configuração do portal principal em tempo de requisição.
+ * Identifica o portal pelo host (suportando empirecidades.com.br e www.empirecidades.com.br)
+ * com fallback automático para o portal principal (essencial para cron jobs, preview e workers.dev).
  */
 export const getPortalData = cache(async (): Promise<PortalData | null> => {
-  const cached = getCached<PortalData | null>("portal_data");
+  let hostNormalizado = "";
+  try {
+    const hdrs = await headers();
+    hostNormalizado = normalizarHost(hdrs.get("x-forwarded-host") || hdrs.get("host"));
+  } catch {
+    // Fora de requisição HTTP (ex.: cron, build ou script) — segue para fallback do portal principal
+  }
+
+  const cacheKey = `portal_data_${hostNormalizado || "default"}`;
+  const cached = getCached<PortalData | null>(cacheKey);
   if (cached !== null) return cached;
 
   try {
     const supabase = getPublicSupabase();
-    const { data, error } = await supabase.from("portais").select("*").limit(1).maybeSingle();
-    if (error) {
-      console.error("[Portal Empire] Erro ao buscar portal:", error.message || error);
-      return null;
+    let result: PortalData | null = null;
+
+    // 1. Tenta casar pelo domínio da requisição (com ou sem www.)
+    if (
+      hostNormalizado &&
+      !hostNormalizado.includes("localhost") &&
+      !hostNormalizado.includes("127.0.0.1") &&
+      !hostNormalizado.endsWith(".workers.dev")
+    ) {
+      const { data: byDomain } = await supabase
+        .from("portais")
+        .select("*")
+        .or(
+          `dominio.ilike.%${hostNormalizado}%,dominio.ilike.%www.${hostNormalizado}%`
+        )
+        .limit(1)
+        .maybeSingle();
+
+      if (byDomain) {
+        result = byDomain as PortalData;
+      }
     }
-    const result = data as PortalData | null;
-    if (result) setCached("portal_data", result);
+
+    // 2. Fallback garantido para o portal principal cadastrado no banco
+    if (!result) {
+      const { data, error } = await supabase.from("portais").select("*").limit(1).maybeSingle();
+      if (error) {
+        console.error("[Portal Empire] Erro ao buscar portal:", error.message || error);
+        return null;
+      }
+      result = (data as PortalData | null) || null;
+    }
+
+    if (result) setCached(cacheKey, result);
     return result;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

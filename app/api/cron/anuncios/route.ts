@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { enviarEmailAvisoVencimento } from "@/lib/email/servico";
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
 
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
+  const cronSecret = getRuntimeEnv("CRON_SECRET");
   const authHeader = request.headers.get("authorization");
 
   if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {

@@ -20,7 +20,7 @@ import { BlocoCidadesEstadosHome } from "@/components/portal/BlocoCidadesEstados
 import { AdSlot } from "@/components/portal/AdSlot";
 import { MapPin, Video, ChevronRight, MessageCircle } from "lucide-react";
 
-export const revalidate = 600; // ISR: 10 minutos (600s) de revalidação
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const portal = await getPortalData();

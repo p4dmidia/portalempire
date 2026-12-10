@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
 
 /**
  * Cliente Supabase com Service Role Key (Apenas para uso no Servidor)
@@ -37,9 +38,9 @@ async function ensureAdminSession(supabaseUrl: string, anonKey: string): Promise
 }
 
 export function createAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  let serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseUrl = getRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+  const serviceRoleKey = getRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = getRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 
   const isDummyServiceKey = !serviceRoleKey || serviceRoleKey.includes("dummy");
   const finalKey = isDummyServiceKey ? anonKey : serviceRoleKey;

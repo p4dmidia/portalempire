@@ -27,7 +27,7 @@ import { calcularVisualizacoesRealistas, formatarVisualizacoes } from "@/lib/por
 import { limparEPadronizarTextoJornalistico } from "@/lib/portal/limpador-jornalistico";
 import { decodificarEntidadesHtml, obterSiteUrl } from "@/lib/portal/texto-utils";
 
-export const revalidate = 86400; // ISR: 1 dia (86.400s) para matérias publicadas
+export const dynamic = "force-dynamic";
 
 interface MateriaPageProps {
   params: Promise<{ slug: string }>;

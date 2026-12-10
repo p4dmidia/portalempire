@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { desativarDestaquesExpirados } from "@/lib/portal/destaques-storage";
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
 
 export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
   try {
-    const cronSecret = process.env.CRON_SECRET;
+    const cronSecret = getRuntimeEnv("CRON_SECRET");
     const authHeader = request.headers.get("authorization");
 
     if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {

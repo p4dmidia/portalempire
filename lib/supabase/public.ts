@@ -1,25 +1,37 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
 
 /**
- * Cliente Supabase Dedicado para Leitura Pública (Server Components, ISR e Edge CDN).
- * 
- * ATENÇÃO: NUNCA importe cookies() ou headers() neste cliente.
- * Ele utiliza apenas a chave anônima pública (NEXT_PUBLIC_SUPABASE_ANON_KEY).
- * Isso garante que o Next.js 15 e a Vercel CDN sirvam as páginas estáticas em cache (ISR),
- * com tempo de resposta de 15ms e sem consumir horas de execução de Serverless Functions.
+ * Cliente Supabase Dedicado para Leitura Pública (Server Components, API Routes e Cloudflare Workers).
+ *
+ * IMPORTANTE: Instanciado sob demanda em tempo de requisição (não no top-level do módulo),
+ * pois no Cloudflare Workers as variáveis de ambiente só estão disponíveis dentro do contexto
+ * da requisição (getCloudflareContext().env / process.env em runtime).
  */
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+let cachedKey = "";
+let cachedClient: SupabaseClient | null = null;
 
-export const supabasePublic = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-  },
-});
+export function getPublicSupabase(): SupabaseClient {
+  const supabaseUrl = getRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+  const supabaseAnonKey = getRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 
-export function getPublicSupabase() {
-  return supabasePublic;
+  const key = `${supabaseUrl}|${supabaseAnonKey}`;
+  if (cachedClient && cachedKey === key && supabaseUrl && supabaseAnonKey) {
+    return cachedClient;
+  }
+
+  const client = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+
+  if (supabaseUrl && supabaseAnonKey) {
+    cachedKey = key;
+    cachedClient = client;
+  }
+
+  return client;
 }
-

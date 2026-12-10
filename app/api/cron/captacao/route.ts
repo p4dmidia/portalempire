@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { executarCaptacao } from "@/lib/captacao/executar";
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
 
 export const maxDuration = 60; // 60 segundos de timeout na Vercel
 export const dynamic = "force-dynamic";
 
 async function handleCaptacao(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
+  const cronSecret = getRuntimeEnv("CRON_SECRET");
   const authHeader = request.headers.get("authorization");
 
   if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
