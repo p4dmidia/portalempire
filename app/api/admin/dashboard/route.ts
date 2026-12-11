@@ -27,6 +27,7 @@ export async function GET() {
       { data: fontesRssData },
       { data: ultimoLogData },
       { data: pedidosMesData },
+      { data: assinaturasMesData },
       { data: anunciosData },
       { data: usuariosData },
     ] = await Promise.all([
@@ -83,6 +84,13 @@ export async function GET() {
         .eq("status", "pago")
         .gte("pago_em", firstDayOfMonth),
 
+      // 7b. Assinaturas de colunistas pagas no mês
+      supabaseAdmin
+        .from("assinaturas_colunistas")
+        .select("valor_mensal, status, ultimo_pagamento")
+        .eq("status", "ativa")
+        .gte("ultimo_pagamento", firstDayOfMonth),
+
       // 8. Anúncios ativos
       supabaseAdmin
         .from("anuncios")
@@ -108,14 +116,16 @@ export async function GET() {
     const totalHistoricoMaterias = totalImportadasRss + (materiasManuais || 0);
     const fontesComErro = fontesRssData?.filter((f) => f.ultimo_status === "erro").length || 0;
 
-    const receitaMesTotal = (pedidosMesData || []).reduce(
-      (acc, p) => acc + Number(p.valor_total || 0),
+    const assinaturasMesTotal = (assinaturasMesData || []).reduce(
+      (acc, a) => acc + Number(a.valor_mensal || 0),
       0
     );
-    const comissaoMesTotal = (pedidosMesData || []).reduce(
-      (acc, p) => acc + Number(p.valor_comissao || 0),
-      0
-    );
+    const receitaMesTotal =
+      (pedidosMesData || []).reduce((acc, p) => acc + Number(p.valor_total || 0), 0) +
+      assinaturasMesTotal;
+    const comissaoMesTotal =
+      (pedidosMesData || []).reduce((acc, p) => acc + Number(p.valor_comissao || 0), 0) +
+      assinaturasMesTotal;
     const liquidoColunistasMes = (pedidosMesData || []).reduce(
       (acc, p) => acc + Number(p.valor_liquido_dono || 0),
       0

@@ -22,7 +22,33 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Users,
 } from "lucide-react"
+
+export interface AdminAssinaturaColunistaItem {
+  id: string
+  colunista_id: string
+  valor_mensal: number
+  mp_payment_id: string | null
+  status: string
+  forma_pagamento: string
+  proximo_vencimento: string | null
+  ultimo_pagamento: string | null
+  created_at: string
+  colunista?: {
+    id: string
+    nome: string
+    email: string
+    created_at: string
+    status: string
+  } | null
+  coluna?: {
+    id: string
+    nome: string
+    slug: string
+    status: string
+  } | null
+}
 
 export interface AdminPedidoItem {
   id: string
@@ -58,30 +84,75 @@ export interface AdminPedidoItem {
 
 interface AdminFinanceiroViewProps {
   initialPedidos: AdminPedidoItem[]
+  initialAssinaturas?: AdminAssinaturaColunistaItem[]
 }
 
-export function AdminFinanceiroView({ initialPedidos }: AdminFinanceiroViewProps) {
+function formatarDataHoraBR(iso?: string | null): string {
+  if (!iso) return "-"
+  try {
+    return new Date(iso).toLocaleString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  } catch {
+    return "-"
+  }
+}
+
+function formatarDataSimplesBR(dateStr?: string | null): string {
+  if (!dateStr) return "-"
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const [ano, mes, dia] = dateStr.split("-")
+    return `${dia}/${mes}/${ano}`
+  }
+  try {
+    return new Date(dateStr).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
+  } catch {
+    return dateStr
+  }
+}
+
+export function AdminFinanceiroView({
+  initialPedidos,
+  initialAssinaturas = [],
+}: AdminFinanceiroViewProps) {
   const [pedidos, setPedidos] = useState<AdminPedidoItem[]>(initialPedidos)
+  const [assinaturas] = useState<AdminAssinaturaColunistaItem[]>(initialAssinaturas)
   const [busca, setBusca] = useState("")
   const [statusFiltro, setStatusFiltro] = useState<string>("todos")
   const [confirmandoId, setConfirmandoId] = useState<string | null>(null)
 
-  // Totais consolidados
-  const totalFaturamentoBruto = pedidos
-    .filter((p) => p.status === "pago")
-    .reduce((acc, p) => acc + Number(p.valor_total), 0)
+  // Totais consolidados (Pedidos de Anúncios + Assinaturas de Colunistas)
+  const totalAssinaturasPagas = assinaturas
+    .filter((a) => a.status === "ativa" || Boolean(a.ultimo_pagamento))
+    .reduce((acc, a) => acc + Number(a.valor_mensal || 0), 0)
 
-  const totalComissaoPlataforma = pedidos
-    .filter((p) => p.status === "pago")
-    .reduce((acc, p) => acc + Number(p.valor_comissao), 0)
+  const totalAssinaturasPendentes = assinaturas
+    .filter((a) => a.status === "pendente" && !a.ultimo_pagamento)
+    .reduce((acc, a) => acc + Number(a.valor_mensal || 0), 0)
+
+  const totalFaturamentoBruto =
+    pedidos
+      .filter((p) => p.status === "pago")
+      .reduce((acc, p) => acc + Number(p.valor_total), 0) + totalAssinaturasPagas
+
+  const totalComissaoPlataforma =
+    pedidos
+      .filter((p) => p.status === "pago")
+      .reduce((acc, p) => acc + Number(p.valor_comissao), 0) + totalAssinaturasPagas
 
   const totalRepasseColunistas = pedidos
     .filter((p) => p.status === "pago")
     .reduce((acc, p) => acc + Number(p.valor_liquido_dono), 0)
 
-  const totalPendente = pedidos
-    .filter((p) => p.status === "pendente")
-    .reduce((acc, p) => acc + Number(p.valor_total), 0)
+  const totalPendente =
+    pedidos
+      .filter((p) => p.status === "pendente")
+      .reduce((acc, p) => acc + Number(p.valor_total), 0) + totalAssinaturasPendentes
 
   const handleConfirmarManual = async (pedidoId: string) => {
     if (!confirm("Deseja confirmar manualmente o pagamento deste pedido e ativar o anúncio?")) {
@@ -163,6 +234,21 @@ export function AdminFinanceiroView({ initialPedidos }: AdminFinanceiroViewProps
     document.body.removeChild(link)
   }
 
+  const assinaturasFiltradas = assinaturas.filter((a) => {
+    const termo = busca.toLowerCase()
+    const nome = a.colunista?.nome?.toLowerCase() || ""
+    const email = a.colunista?.email?.toLowerCase() || ""
+    const colunaNome = a.coluna?.nome?.toLowerCase() || ""
+    const matchBusca =
+      !termo || nome.includes(termo) || email.includes(termo) || colunaNome.includes(termo)
+
+    const matchStatus =
+      statusFiltro === "todos" ||
+      (statusFiltro === "pago" && a.status === "ativa") ||
+      a.status === statusFiltro
+    return matchBusca && matchStatus
+  })
+
   const pedidosFiltrados = pedidos.filter((p) => {
     const termo = busca.toLowerCase()
     const titulo = p.anuncio?.titulo?.toLowerCase() || ""
@@ -237,8 +323,97 @@ export function AdminFinanceiroView({ initialPedidos }: AdminFinanceiroViewProps
         </div>
       </div>
 
-      {/* Tabela de Transações */}
+      {/* Seção 1: Assinaturas de Colunistas (Mensalidades) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold flex items-center gap-2 text-slate-900 dark:text-white">
+            <Users className="h-4 w-4 text-primary" />
+            Assinaturas de Colunistas ({assinaturasFiltradas.length})
+          </h2>
+          <span className="text-xs text-muted-foreground">
+            Total ativo: <strong className="text-emerald-600">R$ {totalAssinaturasPagas.toFixed(2)}</strong>
+          </span>
+        </div>
+
+        <div className="rounded-md border bg-card overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Colunista / Coluna</TableHead>
+                <TableHead>Data de Entrada</TableHead>
+                <TableHead>Último Pagamento</TableHead>
+                <TableHead>Próx. Vencimento</TableHead>
+                <TableHead>Forma / ID MP</TableHead>
+                <TableHead>Valor Mensal</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {assinaturasFiltradas.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                    Nenhuma assinatura de colunista localizada.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                assinaturasFiltradas.map((ass) => (
+                  <TableRow key={ass.id}>
+                    <TableCell>
+                      <div className="font-medium text-sm">
+                        {ass.colunista?.nome || "Colunista"}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {ass.colunista?.email || "-"}
+                        {ass.coluna?.nome ? ` • ${ass.coluna.nome}` : ""}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground font-mono">
+                      {formatarDataHoraBR(ass.colunista?.created_at || ass.created_at)}
+                    </TableCell>
+                    <TableCell className="text-xs font-mono text-emerald-700 dark:text-emerald-400">
+                      {formatarDataHoraBR(ass.ultimo_pagamento)}
+                    </TableCell>
+                    <TableCell className="text-xs font-mono">
+                      {formatarDataSimplesBR(ass.proximo_vencimento)}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <div className="uppercase font-semibold">{ass.forma_pagamento || "PIX"}</div>
+                      {ass.mp_payment_id && (
+                        <div className="text-[10px] text-muted-foreground font-mono">
+                          MP #{ass.mp_payment_id}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-semibold text-slate-900 dark:text-white">
+                      R$ {Number(ass.valor_mensal).toFixed(2)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          ass.status === "ativa"
+                            ? "default"
+                            : ass.status === "pendente"
+                            ? "secondary"
+                            : "destructive"
+                        }
+                        className={ass.status === "ativa" ? "bg-emerald-600 hover:bg-emerald-700" : ""}
+                      >
+                        {ass.status === "ativa" ? "Ativa (Paga)" : ass.status}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      {/* Tabela de Transações (Publicidade / Anúncios) */}
       <div className="space-y-4">
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          Pedidos de Publicidade &amp; Anúncios ({pedidosFiltrados.length})
+        </h2>
         <div className="flex flex-col sm:flex-row items-center gap-3">
           <div className="relative flex-1 max-w-sm w-full">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
