@@ -1,3 +1,4 @@
+import { getPublicSupabase } from "@/lib/supabase/public";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 export * from "./revistas-types";
 import type { RevistaData, FiltrosRevistas } from "./revistas-types";
@@ -7,7 +8,7 @@ import { obterRevistasLocais } from "./revistas-storage";
 
 export async function getRevistas(filtros: FiltrosRevistas = {}): Promise<RevistaData[]> {
   try {
-    const supabase = getSupabaseAdmin();
+    const supabase = getPublicSupabase();
     let query = supabase
       .from("revistas")
       .select("*")

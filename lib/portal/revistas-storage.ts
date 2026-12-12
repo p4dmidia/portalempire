@@ -2,8 +2,22 @@ import fs from "fs";
 import path from "path";
 import type { RevistaData } from "./revistas-types";
 import { REVISTAS_DEMO } from "./revistas-demo";
+import revistasSeedJson from "../../data/revistas-store.json";
 
 const STORE_PATH = path.join(process.cwd(), "data", "revistas-store.json");
+
+function getInitialSeed(): RevistaData[] {
+  const seed = Array.isArray(revistasSeedJson) && revistasSeedJson.length > 0
+    ? (revistasSeedJson as unknown as RevistaData[])
+    : REVISTAS_DEMO;
+
+  return [...seed].sort((a, b) => {
+    if ((a.ordem || 0) !== (b.ordem || 0)) {
+      return (a.ordem || 0) - (b.ordem || 0);
+    }
+    return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+  });
+}
 
 export function obterRevistasLocais(): RevistaData[] {
   try {
@@ -15,7 +29,7 @@ export function obterRevistasLocais(): RevistaData[] {
           if ((a.ordem || 0) !== (b.ordem || 0)) {
             return (a.ordem || 0) - (b.ordem || 0);
           }
-          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
         });
       }
     }
@@ -23,10 +37,8 @@ export function obterRevistasLocais(): RevistaData[] {
     console.warn("[Portal Empire] Erro ao ler revistas locais:", err);
   }
 
-  // Inicializa o arquivo com o catálogo demonstrativo inicial
-  const inicial = [...REVISTAS_DEMO];
-  salvarRevistasLocais(inicial);
-  return inicial;
+  // Fallback estático com as revistas reais cadastradas (compatível com Cloudflare Workers sem fs)
+  return getInitialSeed();
 }
 
 export function salvarRevistasLocais(itens: RevistaData[]): void {
@@ -37,7 +49,7 @@ export function salvarRevistasLocais(itens: RevistaData[]): void {
     }
     fs.writeFileSync(STORE_PATH, JSON.stringify(itens, null, 2), "utf-8");
   } catch (err) {
-    console.error("[Portal Empire] Falha ao salvar revistas locais em disco:", err);
+    console.warn("[Portal Empire] Storage local em disco indisponível (Cloudflare/serverless):", err);
   }
 }
 
@@ -48,7 +60,6 @@ export function adicionarOuAtualizarRevistaLocal(nova: RevistaData): void {
   if (index >= 0) {
     atuais[index] = { ...atuais[index], ...nova };
   } else {
-    // Insere no início
     atuais.unshift(nova);
   }
 
@@ -60,4 +71,3 @@ export function excluirRevistaLocal(id: string): void {
   const filtradas = atuais.filter((r) => r.id !== id);
   salvarRevistasLocais(filtradas);
 }
-

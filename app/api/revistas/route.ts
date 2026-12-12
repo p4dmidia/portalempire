@@ -85,7 +85,7 @@ export async function POST(request: Request) {
     const slug = body.slug ? body.slug.trim() : gerarSlug(body.titulo);
 
     const novaRevista: any = {
-      id: `rev-${Date.now()}`,
+      id: crypto.randomUUID(),
       portal_id: portalId,
       titulo: body.titulo.trim(),
       subtitulo: body.subtitulo ? body.subtitulo.trim() : null,
@@ -118,6 +118,8 @@ export async function POST(request: Request) {
 
       if (!error && data) {
         revistaSalva = data;
+      } else if (error) {
+        console.error("[Portal Empire] Erro ao gravar revista no Supabase:", error.message);
       }
     } catch (e) {
       console.warn("[Portal Empire] Erro ao gravar revista no Supabase (usando storage local):", e);
