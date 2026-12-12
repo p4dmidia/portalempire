@@ -4,34 +4,47 @@ import { obterSiteUrl } from "@/lib/portal/texto-utils";
 export default function robots(): MetadataRoute.Robots {
   const siteUrl = obterSiteUrl();
 
+  const rotasPrivadas = [
+    "/admin/",
+    "/painel/",
+    "/api/",
+    "/login",
+    "/cadastro",
+    "/aguardando-aprovacao",
+    "/bloqueado",
+  ];
+
   return {
     rules: [
       // Bloquear robôs de treinamento de IA e scrapers agressivos
       {
         userAgent: [
+          "meta-externalagent",
+          "meta-webindexer",
+          "HatchFeed",
           "GPTBot",
           "ChatGPT-User",
-          "CCBot",
-          "anthropic-ai",
-          "Claude-Web",
           "ClaudeBot",
+          "Claude-Web",
+          "anthropic-ai",
+          "CCBot",
           "Bytespider",
           "PerplexityBot",
           "Amazonbot",
         ],
         disallow: ["/"],
       },
-      // Permitir buscadores e crawlers sociais (Googlebot, Bingbot, facebookexternalhit, WhatsApp, Twitterbot, LinkedInBot)
-      // Bloquear apenas rotas internas e painel administrativo
+      // Manter explicitamente liberados os buscadores principais e pré-visualização social
+      {
+        userAgent: ["Googlebot", "Bingbot", "facebookexternalhit"],
+        allow: "/",
+        disallow: rotasPrivadas,
+      },
+      // Regra padrão para demais crawlers legítimos
       {
         userAgent: "*",
         allow: "/",
-        disallow: [
-          "/painel/",
-          "/api/",
-          "/aguardando-aprovacao",
-          "/bloqueado",
-        ],
+        disallow: rotasPrivadas,
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

@@ -14,7 +14,7 @@ import { getTotens } from "@/lib/totens/queries";
 import { getTalentos } from "@/lib/talentos/queries";
 import { MapPin, Thermometer, Tv, Star, Tag, Newspaper } from "lucide-react";
 
-export const revalidate = 600;
+export const dynamic = "force-dynamic";
 
 interface CidadePageProps {
   params: Promise<{ slug: string }>;

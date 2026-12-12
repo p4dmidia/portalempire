@@ -8,7 +8,7 @@ import { SidebarMaisLidas } from "@/components/portal/SidebarMaisLidas";
 import { AdSlot } from "@/components/portal/AdSlot";
 import { ClassificadosFaixaSection } from "@/components/portal/ClassificadosFaixaSection";
 
-export const revalidate = 600;
+export const dynamic = "force-dynamic";
 
 interface CategoriaPageProps {
   params: Promise<{ slug: string }>;

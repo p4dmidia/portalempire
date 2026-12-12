@@ -4,9 +4,9 @@ import { getPublicSupabase } from "@/lib/supabase/public";
 import { CIDADES_CATALOGO } from "@/lib/captacao/catalogo-portais";
 import { verificarDestaqueAtivo } from "@/lib/portal/destaques-storage";
 
-// Cache em memória com TTL de 60s para eliminar requisições repetidas ao Supabase
+// Cache em memória curto (15s) para deduplicação intra-requisição sem atrasar a janela de 60s do Worker Cache
 const MEM_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
-const CACHE_TTL_MS = 60 * 1000;
+const CACHE_TTL_MS = 15 * 1000;
 
 function getCached<T>(key: string): T | null {
   const item = MEM_CACHE.get(key);

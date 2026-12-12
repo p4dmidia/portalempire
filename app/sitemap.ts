@@ -2,6 +2,8 @@ import { MetadataRoute } from "next";
 import { getCategorias, getCidades, getColunasAtivas, getMaterias } from "@/lib/portal/queries";
 import { obterSiteUrl } from "@/lib/portal/texto-utils";
 
+export const dynamic = "force-dynamic";
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = obterSiteUrl();
 

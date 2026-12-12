@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getMaterias, getPortalData } from "@/lib/portal/queries";
 import { obterSiteUrl, decodificarEntidadesHtml } from "@/lib/portal/texto-utils";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const [portal, materias] = await Promise.all([
     getPortalData(),
@@ -52,7 +54,8 @@ export async function GET() {
   return new NextResponse(rssXml, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "s-maxage=3600, stale-while-revalidate",
+      "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
+      "CDN-Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
     },
   });
 }
