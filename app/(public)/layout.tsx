@@ -61,7 +61,13 @@ export default async function PublicLayout({
     getMaterias({ limit: 8 }),
   ]);
 
-  const tickerMaterias = urgentes.length > 0 ? urgentes : ultimasFallback;
+  const tickerMateriasRaw = urgentes.length > 0 ? urgentes : ultimasFallback;
+  // Passa apenas os 3 campos usados pelo Ticker (evita serializar conteudo_html e imagens base64 no HTML global)
+  const tickerMaterias = tickerMateriasRaw.map((m) => ({
+    id: m.id,
+    slug: m.slug,
+    titulo: m.titulo,
+  }));
   const primaryHsl = portal?.cor_primaria ? hexToHsl(portal.cor_primaria) : null;
 
   return (

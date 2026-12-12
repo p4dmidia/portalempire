@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import { Rss } from "lucide-react";
-import type { MateriaData } from "@/lib/portal/queries";
+
+export interface TickerMateriaItem {
+  id: string;
+  slug: string;
+  titulo: string;
+}
 
 interface TickerProps {
-  materias: MateriaData[];
+  materias: TickerMateriaItem[];
 }
 
 export function Ticker({ materias }: TickerProps) {

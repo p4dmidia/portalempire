@@ -17,7 +17,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 
-export const revalidate = 600;
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const portal = await getPortalData();

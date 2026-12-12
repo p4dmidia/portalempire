@@ -6,7 +6,7 @@ import { ClassificadosView } from "@/components/portal/ClassificadosView";
 import { CardMateria } from "@/components/portal/CardMateria";
 import { Newspaper, ChevronRight } from "lucide-react";
 
-export const revalidate = 600;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Classificados — Imóveis, Veículos, Negócios e Oportunidades | Empire Cidades",
@@ -25,33 +25,104 @@ export const metadata: Metadata = {
   ],
 };
 
+const ITENS_POR_PAGINA = 24;
+
 interface ClassificadosPageProps {
-  searchParams: Promise<{ cidade?: string }>;
+  searchParams: Promise<{
+    cidade?: string;
+    categoria?: string;
+    tipo?: string;
+    pagina?: string;
+  }>;
 }
 
 export default async function ClassificadosPage({ searchParams }: ClassificadosPageProps) {
-  const { cidade } = (await searchParams) || {};
-  const [classificados, ultimasNoticias, cidades] = await Promise.all([
-    getClassificados(),
+  const { cidade, categoria, tipo, pagina } = (await searchParams) || {};
+  const paginaAtual = Math.max(1, Number(pagina) || 1);
+  const offset = (paginaAtual - 1) * ITENS_POR_PAGINA;
+
+  const cidades = await getCidades();
+
+  // Resolve o nome da cidade pelo slug ou nome
+  const cidadeObj = cidade
+    ? cidades.find(
+        (c) =>
+          c.slug.toLowerCase() === cidade.toLowerCase() ||
+          c.nome.toLowerCase() === cidade.toLowerCase()
+      )
+    : null;
+  const cidadeInicial = cidadeObj ? cidadeObj.nome : cidade || "";
+
+  const [classificadosRaw, ultimasNoticias] = await Promise.all([
+    getClassificados({
+      cidadeNome: cidadeInicial || undefined,
+      categoria: categoria || undefined,
+      tipo: tipo || undefined,
+      limit: ITENS_POR_PAGINA + 1, // +1 para saber se existe próxima página
+      offset,
+    }),
     getMaterias({ limit: 4 }),
-    getCidades(),
   ]);
 
-  // Se cidade foi informada pelo slug, resolve o nome da cidade para inicializar o filtro
-  const cidadeObj = cidade ? cidades.find((c) => c.slug === cidade || c.nome.toLowerCase() === cidade.toLowerCase()) : null;
-  const cidadeInicial = cidadeObj ? cidadeObj.nome : cidade || "";
+  const temProximaPagina = classificadosRaw.length > ITENS_POR_PAGINA;
+  const classificados = temProximaPagina
+    ? classificadosRaw.slice(0, ITENS_POR_PAGINA)
+    : classificadosRaw;
+
+  // Envia apenas os campos leves de cidades para o componente cliente (sem palavras_chave)
+  const cidadesLeves = cidades.map((c) => ({
+    id: c.id,
+    nome: c.nome,
+    uf: c.uf,
+    slug: c.slug,
+  }));
+
+  const buildPageHref = (novaPagina: number) => {
+    const params = new URLSearchParams();
+    if (cidade) params.set("cidade", cidade);
+    if (categoria) params.set("categoria", categoria);
+    if (tipo) params.set("tipo", tipo);
+    if (novaPagina > 1) params.set("pagina", String(novaPagina));
+    const qs = params.toString();
+    return qs ? `/classificados?${qs}` : "/classificados";
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-20">
-      <div className="max-w-[1300px] mx-auto px-4 py-8 space-y-16">
+      <div className="max-w-[1300px] mx-auto px-4 py-8 space-y-12">
         {/* Conteúdo Principal de Anúncios e Filtros */}
         <ClassificadosView
           initialClassificados={classificados}
-          cidades={cidades}
+          cidades={cidadesLeves}
           cidadeInicial={cidadeInicial}
         />
 
-        {/* Rodapé: Notícias da Região conforme solicitado */}
+        {/* Paginação real do servidor */}
+        {(paginaAtual > 1 || temProximaPagina) && (
+          <div className="flex items-center justify-center gap-3 pt-2">
+            {paginaAtual > 1 && (
+              <Link
+                href={buildPageHref(paginaAtual - 1)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#c8102e] transition-colors"
+              >
+                ← Página anterior
+              </Link>
+            )}
+            <span className="text-xs font-semibold text-slate-500">
+              Página {paginaAtual}
+            </span>
+            {temProximaPagina && (
+              <Link
+                href={buildPageHref(paginaAtual + 1)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#c8102e] transition-colors"
+              >
+                Próxima página →
+              </Link>
+            )}
+          </div>
+        )}
+
+        {/* Rodapé: Notícias da Região */}
         <section className="pt-12 border-t border-slate-200 dark:border-slate-800 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">

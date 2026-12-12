@@ -128,9 +128,63 @@ function isRscRequest(request: Request): boolean {
   );
 }
 
+// Parâmetros puramente de rastreamento/marketing que devem ser ignorados na chave de cache
+const TRACKING_PARAM_NAMES = new Set([
+  "fbclid",
+  "gclid",
+  "dclid",
+  "gbraid",
+  "wbraid",
+  "msclkid",
+  "ttclid",
+  "twclid",
+  "li_fat_id",
+  "yclid",
+  "mc_cid",
+  "mc_eid",
+  "igshid",
+  "igsh",
+  "ref",
+  "ref_src",
+  "ref_url",
+  "si",
+  "trk",
+  "_ga",
+  "_gl",
+  "_hsenc",
+  "_hsmi",
+]);
+
+function isTrackingParam(key: string): boolean {
+  const lower = key.toLowerCase();
+  return lower.startsWith("utm_") || TRACKING_PARAM_NAMES.has(lower);
+}
+
+/**
+ * Constrói uma chave de cache normalizada:
+ * - Remove APENAS parâmetros de rastreamento (utm_*, fbclid, gclid, igshid, ref e similares)
+ * - Mantém todos os parâmetros funcionais (?cidade=, ?categoria=, ?pagina=, ?tipo=, etc.)
+ *   ordenados alfabeticamente para que filtros diferentes tenham caches separados e estáveis.
+ */
 function buildCacheKey(request: Request): Request {
   const url = new URL(request.url);
-  const cleanUrl = `${url.origin}${url.pathname}`;
+  const keptParams = new URLSearchParams();
+
+  const entries = Array.from(url.searchParams.entries())
+    .filter(([key, value]) => !isTrackingParam(key) && value.trim() !== "")
+    .sort(([aKey, aVal], [bKey, bVal]) =>
+      aKey === bKey ? aVal.localeCompare(bVal) : aKey.localeCompare(bKey)
+    );
+
+  for (const [key, value] of entries) {
+    keptParams.append(key, value);
+  }
+
+  const queryString = keptParams.toString();
+  const cleanUrl = queryString
+    ? `${url.origin}${url.pathname}?${queryString}`
+    : `${url.origin}${url.pathname}`;
+
   return new Request(cleanUrl, { method: "GET" });
 }
 
