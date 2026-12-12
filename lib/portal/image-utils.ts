@@ -147,6 +147,31 @@ export function obterImagemEditorialContextual(textoOuTema?: string): string {
   ) {
     lista = IMAGENS_EDITORIAIS_POR_TEMA.policia;
   } else if (
+    t.includes("esport") ||
+    t.includes("futebol") ||
+    t.includes("futsal") ||
+    t.includes("campeonato") ||
+    t.includes("copa") ||
+    t.includes("torneio") ||
+    t.includes("federação") ||
+    t.includes("federacao") ||
+    t.includes("corinthians") ||
+    t.includes("palmeiras") ||
+    t.includes("flamengo") ||
+    t.includes("são paulo fc") ||
+    t.includes("atleta") ||
+    t.includes("basquete") ||
+    t.includes("vôlei") ||
+    t.includes("volei") ||
+    t.includes("tênis") ||
+    t.includes("quadra") ||
+    t.includes("estádio") ||
+    t.includes("estadio") ||
+    /\bgol\b/.test(t) ||
+    /\bs[eé]ries?\s+[a-d][1-4]?\b/i.test(t)
+  ) {
+    lista = IMAGENS_EDITORIAIS_POR_TEMA.esportes;
+  } else if (
     t.includes("entreten") ||
     t.includes("show") ||
     t.includes("musica") ||
@@ -165,10 +190,10 @@ export function obterImagemEditorialContextual(textoOuTema?: string): string {
     t.includes("novela") ||
     t.includes(" tv ") ||
     t.includes("teatro") ||
-    t.includes("arte") ||
+    /\barte\b/.test(t) ||
     t.includes("cultura") ||
     t.includes("banda") ||
-    t.includes("série") ||
+    /\bs[eé]rie\b/.test(t) ||
     t.includes("concerto") ||
     t.includes("vitor kley")
   ) {
@@ -345,18 +370,6 @@ export function obterImagemEditorialContextual(textoOuTema?: string): string {
   ) {
     lista = IMAGENS_EDITORIAIS_POR_TEMA.politica;
   } else if (
-    t.includes("esport") ||
-    t.includes("futebol") ||
-    t.includes("gol") ||
-    t.includes("corinthians") ||
-    t.includes("palmeiras") ||
-    t.includes("flamengo") ||
-    t.includes("copa") ||
-    t.includes("campeonato") ||
-    t.includes("atleta")
-  ) {
-    lista = IMAGENS_EDITORIAIS_POR_TEMA.esportes;
-  } else if (
     t.includes("saude") ||
     t.includes("saúde") ||
     t.includes("vacina") ||
@@ -437,6 +450,11 @@ export function otimizarUrlImagem(url?: string | null, contexto?: string): strin
     } else {
       return obterImagemEditorialContextual(contexto);
     }
+  }
+
+  // Preserva imagens enviadas diretamente como data:image/(png|jpeg|webp|gif|avif)
+  if (/^data:image\/(png|jpe?g|webp|gif|avif);base64,/i.test(limpa)) {
+    return limpa;
   }
 
   // Rejeita valores nulos em formato texto, strings vazias ou URLs relativas quebradas

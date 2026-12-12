@@ -465,6 +465,20 @@ export const getCidades = cache(async (): Promise<CidadeData[]> => {
 });
 
 /**
+ * Substitui imagens base64 embutidas (data:image/...) por URLs leves servidas por /api/materias/imagem/:id
+ * para evitar páginas gigantes (MBs de base64) e permitir pré-visualização em OpenGraph/WhatsApp.
+ */
+function normalizarImagemMateria<T extends { id: string; imagem_url: string | null }>(m: T): T {
+  if (m.imagem_url && m.imagem_url.startsWith("data:image/")) {
+    return {
+      ...m,
+      imagem_url: `/api/materias/imagem/${m.id}`,
+    };
+  }
+  return m;
+}
+
+/**
  * Busca matérias com paginação e filtros.
  */
 export async function getMaterias(options?: {
@@ -659,7 +673,9 @@ export async function getMaterias(options?: {
       return [];
     }
 
-    let materiasRetornadas = (data || []) as unknown as MateriaData[];
+    let materiasRetornadas = ((data || []) as unknown as MateriaData[]).map(
+      normalizarImagemMateria
+    );
 
     // FILTRO ESTRITO DE CIDADE (garante que matérias de outro estado ou cidade diferente nunca entrem no feed da cidade)
     if (options?.cidadeSlug) {
@@ -811,9 +827,11 @@ export async function getMateriaBySlug(slug: string): Promise<MateriaData | null
           return null;
         }
       }
+
+      return normalizarImagemMateria(data as unknown as MateriaData);
     }
 
-    return data as unknown as MateriaData | null;
+    return null;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[Portal Empire] Falha ao buscar matéria ${slug}:`, msg);

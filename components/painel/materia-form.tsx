@@ -157,17 +157,60 @@ export function MateriaForm({
     }
   };
 
+  const comprimirParaFallbackBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Erro ao ler arquivo"));
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        const img = new window.Image();
+        img.onerror = () => resolve(dataUrl);
+        img.onload = () => {
+          const maxW = 1400;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return resolve(dataUrl);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL("image/webp", 0.84);
+          resolve(compressed.length < dataUrl.length ? compressed : dataUrl);
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+
   const handleUploadDestaque = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert("A imagem não pode ultrapassar 5MB.");
+    if (file.size > 10 * 1024 * 1024) {
+      alert("A imagem não pode ultrapassar 10MB.");
       return;
     }
 
     setIsUploadingDestaque(true);
     try {
+      // 1. Tenta upload via rota de servidor autenticada (evita falhas de permissão RLS no navegador)
+      const formData = new FormData();
+      formData.append("file", file);
+      const apiRes = await fetch("/api/materias/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (apiRes.ok) {
+        const json = await apiRes.json();
+        if (json?.url) {
+          setImagemDestaque(json.url);
+          setValue("imagem_url", json.url);
+          return;
+        }
+      }
+
+      // 2. Tenta upload direto via cliente Supabase Storage
       const supabase = createClient();
       const fileExt = file.name.split(".").pop() || "webp";
       const fileName = `${userId}/destaque-${Date.now()}.${fileExt}`;
@@ -187,16 +230,12 @@ export function MateriaForm({
         setValue("imagem_url", publicData.publicUrl);
       }
     } catch (err: unknown) {
-      console.warn("Upload no Supabase Storage falhou, aplicando fallback local em Base64:", err);
+      console.warn("Upload no Supabase Storage falhou, aplicando fallback comprimido:", err);
       try {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const base64 = reader.result as string;
-          setImagemDestaque(base64);
-          setValue("imagem_url", base64);
-        };
-        reader.readAsDataURL(file);
-      } catch (readErr) {
+        const base64Comprimido = await comprimirParaFallbackBase64(file);
+        setImagemDestaque(base64Comprimido);
+        setValue("imagem_url", base64Comprimido);
+      } catch {
         const msg = err instanceof Error ? err.message : "Falha no upload";
         alert(`Erro no upload da imagem: ${msg}`);
       }
@@ -613,21 +652,26 @@ export function MateriaForm({
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center">
+                <label
+                  htmlFor="upload-capa"
+                  className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer group hover:border-primary/60 transition-colors"
+                  title="Clique para enviar ou trocar a imagem de capa"
+                >
                   {imagemDestaque ? (
                     <Image
                       src={imagemDestaque}
                       alt="Capa"
                       fill
+                      unoptimized
                       className="object-cover"
                     />
                   ) : (
-                    <div className="text-center p-4 text-slate-400">
+                    <div className="text-center p-4 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300 transition-colors">
                       <ImageIcon className="w-8 h-8 mx-auto mb-1 opacity-50" />
-                      <span className="text-xs">Nenhuma foto selecionada</span>
+                      <span className="text-xs">Clique aqui para selecionar uma foto</span>
                     </div>
                   )}
-                </div>
+                </label>
 
                 <div className="flex flex-col gap-2">
                   <Label
