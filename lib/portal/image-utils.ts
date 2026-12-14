@@ -482,6 +482,8 @@ export function otimizarUrlImagem(url?: string | null, contexto?: string): strin
   // Rejeita placeholders genéricos, ícones do Google News, avatares e imagem genérica legada de jornal
   const u = limpa.toLowerCase();
   if (
+    u.includes("api.dino.com.br") && u.includes("/tr/") ||
+    u.includes("/tr/") ||
     u.includes("googleusercontent.com") ||
     u.includes("gstatic.com") ||
     u.includes("google.com/images") ||
@@ -503,6 +505,7 @@ export function otimizarUrlImagem(url?: string | null, contexto?: string): strin
     u.includes("ebc.gif") ||
     u.includes("logo-agenciabrasil") ||
     u.includes("photo-1504711434969") ||
+    /[?&](?:w|width|h|height)=1(?:&|$)/i.test(u) ||
     u.endsWith(".svg")
   ) {
     return obterImagemEditorialContextual(contexto);

@@ -2,7 +2,14 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { parseFeedUrl, isTituloValido } from "./parser";
-import { normalizarUrl, gerarHashUrl, limparResumo, extrairImagem } from "./normalizar";
+import {
+  normalizarUrl,
+  gerarHashUrl,
+  limparResumo,
+  extrairImagem,
+  buscarImagemRealNaPagina,
+  isUrlImagemValida,
+} from "./normalizar";
 import { classificarMateria } from "./classificar";
 import { reescreverNoticiaCaptada } from "./reescritor";
 
@@ -302,8 +309,17 @@ export async function executarCaptacao(
           const resumoLimpo = limparResumo(rawResumo, 380);
           let resumoFinal = resumoLimpo || rawTitulo;
 
-          // 3. Extração da imagem nativa do feed RSS
+          // 3. Extração da imagem nativa do feed RSS (descartando pixels de rastreamento)
           let imagemFinal = extrairImagem(item);
+          if (imagemFinal && !isUrlImagemValida(imagemFinal)) {
+            imagemFinal = null;
+          }
+
+          // Se não veio imagem válida no RSS (comum em matérias da agência Dino cujo feed só traz pixel /tr/),
+          // busca a foto real na página de origem (og:image válido ou primeira imagem grande do conteúdo)
+          if (!imagemFinal && linkNormalizado) {
+            imagemFinal = await buscarImagemRealNaPagina(linkNormalizado);
+          }
 
           // Classificar cidade e categoria
           const classificacao = classificarMateria({

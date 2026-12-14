@@ -120,7 +120,7 @@ export function limparResumo(htmlOrText?: string, maxChars = 400): string {
   return subTexto.trim() + "...";
 }
 
-function isUrlImagemValida(url?: string | null): boolean {
+export function isUrlImagemValida(url?: string | null): boolean {
   if (!url || typeof url !== "string") return false;
   let limpa = url.trim();
   if (limpa.includes(",") && /,\s*https?:\/\//i.test(limpa)) {
@@ -141,6 +141,8 @@ function isUrlImagemValida(url?: string | null): boolean {
     u === "null" ||
     u === "undefined" ||
     (!u.startsWith("http://") && !u.startsWith("https://")) ||
+    (u.includes("api.dino.com.br") && u.includes("/tr/")) ||
+    u.includes("/tr/") ||
     u.includes("googleusercontent.com") ||
     u.includes("gstatic.com") ||
     u.includes("google.com/images") ||
@@ -156,11 +158,27 @@ function isUrlImagemValida(url?: string | null): boolean {
     u.includes("ebc.png") ||
     u.includes("ebc.gif") ||
     u.includes("logo-agenciabrasil") ||
+    /[?&](?:w|width|h|height)=1(?:&|$)/i.test(u) ||
     u.endsWith(".svg")
   ) {
     return false;
   }
   return true;
+}
+
+function isTagImagemMuitoPequena(tagHtml: string): boolean {
+  const wAttr = tagHtml.match(/\bwidth\s*=\s*["']?(\d+)/i)?.[1];
+  const hAttr = tagHtml.match(/\bheight\s*=\s*["']?(\d+)/i)?.[1];
+  const wStyle = tagHtml.match(/width\s*:\s*(\d+)px/i)?.[1];
+  const hStyle = tagHtml.match(/height\s*:\s*(\d+)px/i)?.[1];
+
+  const w = Number(wAttr || wStyle || 0);
+  const h = Number(hAttr || hStyle || 0);
+
+  if ((w > 0 && w < 120) || (h > 0 && h < 80)) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -228,7 +246,7 @@ export function extrairImagem(item: ParsedFeedItem): string | null {
       for (const m of matches) {
         const tag = m[0];
         const src = m[1];
-        if (!isUrlImagemValida(src) || tag.includes("read-too")) {
+        if (!isUrlImagemValida(src) || isTagImagemMuitoPequena(tag) || tag.includes("read-too")) {
           continue;
         }
 
@@ -241,4 +259,106 @@ export function extrairImagem(item: ParsedFeedItem): string | null {
   }
 
   return null;
+}
+
+function isImagemBannerOuLogoSite(url: string, tagHtml = ""): boolean {
+  const u = url.toLowerCase();
+  const t = tagHtml.toLowerCase();
+  return (
+    t.includes("custom-logo") ||
+    t.includes("site-logo") ||
+    t.includes("cream-magazine-thumbnail") ||
+    u.includes("custom-logo") ||
+    u.includes("cropped-") ||
+    u.includes("banner-") ||
+    u.includes("728x90") ||
+    u.includes("325x100") ||
+    u.includes("325x325") ||
+    u.endsWith(".gif")
+  );
+}
+
+/**
+ * Busca a foto real diretamente na página de origem da matéria
+ * (prioriza og:image/twitter:image válidos, depois imagem destacada wp-post-image
+ * e por último a primeira imagem grande do conteúdo do artigo).
+ * Ignora pixels de rastreamento (ex: api.dino.com.br/v2/news/tr/...) e miniaturas.
+ */
+export async function buscarImagemRealNaPagina(
+  urlOriginal: string,
+  timeoutMs = 7000
+): Promise<string | null> {
+  if (!urlOriginal || (!urlOriginal.startsWith("http://") && !urlOriginal.startsWith("https://"))) {
+    return null;
+  }
+
+  try {
+    const res = await fetch(urlOriginal, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml",
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (!res.ok) return null;
+    const html = await res.text();
+
+    // 1. Tenta og:image / twitter:image válidos (nunca aceita URL de pixel/rastreamento)
+    const metaCandidates = [
+      html.match(/<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i)?.[1],
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image(?::secure_url)?["']/i)?.[1],
+      html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i)?.[1],
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i)?.[1],
+    ].filter(Boolean) as string[];
+
+    for (const candidate of metaCandidates) {
+      if (isUrlImagemValida(candidate) && !isImagemBannerOuLogoSite(candidate)) {
+        return otimizarUrlImagem(candidate);
+      }
+    }
+
+    // 2. Procura imagem destacada (wp-post-image ou classes de destaque editorial)
+    const wpFeatured = html.match(
+      /<img[^>]+class=["'][^"']*(?:wp-post-image|featured-image|post-thumbnail)[^"']*["'][^>]*>/i
+    )?.[0];
+    if (wpFeatured) {
+      const src = wpFeatured.match(/src=["']([^"']+)["']/i)?.[1];
+      if (
+        src &&
+        isUrlImagemValida(src) &&
+        !isTagImagemMuitoPequena(wpFeatured) &&
+        !isImagemBannerOuLogoSite(src, wpFeatured)
+      ) {
+        return otimizarUrlImagem(src);
+      }
+    }
+
+    // 3. Procura a primeira imagem grande dentro do conteúdo da matéria
+    const contentBlock =
+      html.match(/<article\b[\s\S]*?<\/article>/i)?.[0] ||
+      html.match(
+        /<div[^>]+class=["'][^"']*(?:entry-content|post-content|article-content|td-post-content|materia-conteudo)[^"']*["'][\s\S]*?<\/div>/i
+      )?.[0] ||
+      html;
+
+    const imgTags = [...contentBlock.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]);
+    for (const tag of imgTags) {
+      const src = tag.match(/src=["']([^"']+)["']/i)?.[1];
+      if (
+        !src ||
+        !isUrlImagemValida(src) ||
+        isTagImagemMuitoPequena(tag) ||
+        isImagemBannerOuLogoSite(src, tag)
+      ) {
+        continue;
+      }
+      return otimizarUrlImagem(src);
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
 }
