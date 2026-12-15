@@ -28,6 +28,7 @@ const CRON_ROUTES: Record<string, string> = {
   "*/30 * * * *": "/api/cron/captacao",
   "*/10 * * * *": "/api/cron/publicar-agendadas",
   "0 3 * * *": "/api/cron/anuncios",
+  "0 12 * * *": "/api/cron/cobrancas-colunistas",
 };
 
 // Política de cache para visitantes anônimos: 60s fresco + 300s (5 min) stale-while-revalidate
@@ -62,6 +63,7 @@ function isNeverCachePath(pathname: string): boolean {
     pathname.startsWith("/aguardando-aprovacao") ||
     pathname.startsWith("/bloqueado") ||
     pathname.startsWith("/checkout") ||
+    pathname.startsWith("/renovar-assinatura") ||
     pathname.startsWith("/_next/")
   );
 }

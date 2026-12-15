@@ -1,3 +1,5 @@
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
+
 /**
  * Módulo de Integração com Z-API (Disparo de Mensagens WhatsApp)
  * Documentação Oficial: https://developer.z-api.io/
@@ -6,6 +8,11 @@
 export interface MensagemWhatsAppOptions {
   telefone: string;
   mensagem: string;
+  credenciais?: {
+    instanceId?: string | null;
+    token?: string | null;
+    clientToken?: string | null;
+  };
 }
 
 export interface EnviarMensagemZApiResult {
@@ -15,28 +22,45 @@ export interface EnviarMensagemZApiResult {
   mock?: boolean;
 }
 
-export async function enviarMensagemZApi({
-  telefone,
-  mensagem,
-}: MensagemWhatsAppOptions): Promise<EnviarMensagemZApiResult> {
-  const instanceId = process.env.ZAPI_INSTANCE_ID;
-  const token = process.env.ZAPI_TOKEN;
-  const clientToken = process.env.ZAPI_CLIENT_TOKEN;
-
-  // 1. Sanitizar telefone: apenas números com DDI do Brasil (55) se não tiver
-  let phone = telefone.replace(/\D/g, "");
+export function normalizarTelefoneWhatsApp(telefone: string): string {
+  let phone = (telefone || "").replace(/\D/g, "");
+  if (!phone) return "";
   if (!phone.startsWith("55") && (phone.length === 10 || phone.length === 11)) {
     phone = `55${phone}`;
   }
+  return phone;
+}
 
-  // 2. Se as credenciais ainda não estiverem preenchidas no ambiente
+export async function enviarMensagemZApi({
+  telefone,
+  mensagem,
+  credenciais,
+}: MensagemWhatsAppOptions): Promise<EnviarMensagemZApiResult> {
+  const instanceId =
+    credenciais?.instanceId?.trim() || getRuntimeEnv("ZAPI_INSTANCE_ID");
+  const token = credenciais?.token?.trim() || getRuntimeEnv("ZAPI_TOKEN");
+  const clientToken =
+    credenciais?.clientToken?.trim() || getRuntimeEnv("ZAPI_CLIENT_TOKEN");
+
+  // 1. Sanitizar telefone: apenas números com DDI do Brasil (55) se não tiver
+  const phone = normalizarTelefoneWhatsApp(telefone);
+
+  if (!phone || phone.length < 10) {
+    return {
+      sucesso: false,
+      erro: "Telefone WhatsApp inválido ou ausente.",
+    };
+  }
+
+  // 2. Se as credenciais ainda não estiverem preenchidas no ambiente/configurações
   if (!instanceId || !token || instanceId.includes("dummy") || token.includes("dummy")) {
-    console.warn(`[Z-API Não Configurada] Falta ZAPI_INSTANCE_ID ou ZAPI_TOKEN no ambiente para enviar para ${phone}.`);
-    console.log(`[Mensagem pronta para envio]:\n${mensagem}`);
+    console.warn(
+      `[Z-API Não Configurada] Falta ZAPI_INSTANCE_ID ou ZAPI_TOKEN para enviar para ${phone}.`
+    );
     return {
       sucesso: false,
       mock: true,
-      erro: "As variáveis de ambiente da Z-API (ZAPI_INSTANCE_ID e ZAPI_TOKEN) não estão configuradas na Vercel ou no .env.local.",
+      erro: "Credenciais da Z-API (Instance ID e Token) ainda não configuradas.",
       mensagemId: `mock_zapi_${Date.now()}`,
     };
   }
@@ -61,13 +85,13 @@ export async function enviarMensagemZApi({
       }),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
       console.error("[Z-API] Erro ao enviar mensagem:", data);
       return {
         sucesso: false,
-        erro: data.message || `Erro HTTP ${response.status}`,
+        erro: data.message || data.error || `Erro HTTP ${response.status}`,
       };
     }
 
@@ -85,4 +109,3 @@ export async function enviarMensagemZApi({
     };
   }
 }
-

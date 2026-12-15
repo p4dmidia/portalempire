@@ -1,3 +1,5 @@
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
+
 /**
  * Cliente para API do Mercado Pago (Checkout Transparente PIX + Checkout Pro)
  */
@@ -7,11 +9,15 @@ const DEFAULT_MP_ACCESS_TOKEN =
   "APP_USR-6055683406329622-091412-8b91e9d0e080ac3a6473d37d7450bb94-157823242";
 
 export function getMercadoPagoPublicKey(): string {
-  return process.env.NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY || DEFAULT_MP_PUBLIC_KEY;
+  return getRuntimeEnv("NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY") || DEFAULT_MP_PUBLIC_KEY;
 }
 
 export function getMercadoPagoAccessToken(): string {
-  return process.env.MERCADO_PAGO_ACCESS_TOKEN || DEFAULT_MP_ACCESS_TOKEN;
+  return getRuntimeEnv("MERCADO_PAGO_ACCESS_TOKEN") || DEFAULT_MP_ACCESS_TOKEN;
+}
+
+function getMercadoPagoSiteUrl(): string {
+  return (getRuntimeEnv("NEXT_PUBLIC_SITE_URL") || "http://localhost:3000").replace(/\/$/, "");
 }
 
 export interface MercadoPagoPaymentResponse {
@@ -118,7 +124,7 @@ export async function criarPagamentoPixMP(
   const lastName = partesNome.slice(1).join(" ") || "Empire";
 
   const docClean = (dados.cpfCnpj || "").replace(/\D/g, "");
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const siteUrl = getMercadoPagoSiteUrl();
   const isHttps = siteUrl.startsWith("https://");
 
   const payerObj: Record<string, unknown> = {
@@ -171,10 +177,7 @@ export async function criarPagamentoPixMP(
 export async function criarPreferenciaMensalidadeMP(
   dados: DadosCriarPreferenciaMP
 ): Promise<RespostaPreferenciaMP> {
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(
-    /\/$/,
-    ""
-  );
+  const siteUrl = getMercadoPagoSiteUrl();
   const isHttps = siteUrl.startsWith("https://");
   const baseReturn =
     dados.returnPath || "/painel/colunista/dashboard";

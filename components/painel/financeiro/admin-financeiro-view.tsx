@@ -23,6 +23,11 @@ import {
   Clock,
   Loader2,
   Users,
+  MessageCircle,
+  Copy,
+  Check,
+  Send,
+  AlertTriangle,
 } from "lucide-react"
 
 export interface AdminAssinaturaColunistaItem {
@@ -39,6 +44,7 @@ export interface AdminAssinaturaColunistaItem {
     id: string
     nome: string
     email: string
+    telefone?: string | null
     created_at: string
     status: string
   } | null
@@ -48,6 +54,11 @@ export interface AdminAssinaturaColunistaItem {
     slug: string
     status: string
   } | null
+  diasAtraso?: number
+  diasParaVencimento?: number
+  suspenderPublicacao?: boolean
+  linkRenovacao?: string
+  whatsappWebUrl?: string
 }
 
 export interface AdminPedidoItem {
@@ -124,7 +135,11 @@ export function AdminFinanceiroView({
   const [assinaturas] = useState<AdminAssinaturaColunistaItem[]>(initialAssinaturas)
   const [busca, setBusca] = useState("")
   const [statusFiltro, setStatusFiltro] = useState<string>("todos")
+  const [filtroAssinatura, setFiltroAssinatura] = useState<string>("todos")
   const [confirmandoId, setConfirmandoId] = useState<string | null>(null)
+  const [cobrandoApiId, setCobrandoApiId] = useState<string | null>(null)
+  const [copiadoLinkId, setCopiadoLinkId] = useState<string | null>(null)
+  const [avisoCobranca, setAvisoCobranca] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null)
 
   // Totais consolidados (Pedidos de Anúncios + Assinaturas de Colunistas)
   const totalAssinaturasPagas = assinaturas
@@ -234,6 +249,56 @@ export function AdminFinanceiroView({
     document.body.removeChild(link)
   }
 
+  const handleCopiarLinkRenovacao = async (ass: AdminAssinaturaColunistaItem) => {
+    if (!ass.linkRenovacao) return
+    try {
+      await navigator.clipboard.writeText(ass.linkRenovacao)
+      setCopiadoLinkId(ass.id)
+      setTimeout(() => setCopiadoLinkId(null), 2500)
+    } catch {
+      alert("Não foi possível copiar automaticamente.")
+    }
+  }
+
+  const handleDispararWhatsAppApi = async (ass: AdminAssinaturaColunistaItem) => {
+    try {
+      setCobrandoApiId(ass.id)
+      setAvisoCobranca(null)
+      const res = await fetch(`/api/admin/assinaturas/${ass.id}/cobrar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enviarViaApi: true }),
+      })
+      const json = await res.json()
+      if (json.enviadoViaApi) {
+        setAvisoCobranca({
+          tipo: "ok",
+          texto: `Cobrança enviada automaticamente no WhatsApp de ${ass.colunista?.nome || "colunista"} via ${String(json.provider || "API").toUpperCase()}.`,
+        })
+      } else if (json.naoConfigurado) {
+        setAvisoCobranca({
+          tipo: "erro",
+          texto: "API automática de WhatsApp não configurada em Configurações Gerais. Abrimos a opção de WhatsApp manual.",
+        })
+        if (json.whatsappWebUrl) {
+          window.open(json.whatsappWebUrl, "_blank", "noopener,noreferrer")
+        }
+      } else {
+        setAvisoCobranca({
+          tipo: "erro",
+          texto: json.erro || "Falha ao disparar WhatsApp automático.",
+        })
+      }
+    } catch (err) {
+      setAvisoCobranca({
+        tipo: "erro",
+        texto: err instanceof Error ? err.message : "Erro ao cobrar colunista.",
+      })
+    } finally {
+      setCobrandoApiId(null)
+    }
+  }
+
   const assinaturasFiltradas = assinaturas.filter((a) => {
     const termo = busca.toLowerCase()
     const nome = a.colunista?.nome?.toLowerCase() || ""
@@ -242,11 +307,19 @@ export function AdminFinanceiroView({
     const matchBusca =
       !termo || nome.includes(termo) || email.includes(termo) || colunaNome.includes(termo)
 
+    const atraso = a.diasAtraso ?? 0
+    const matchFiltroAss =
+      filtroAssinatura === "todos" ||
+      (filtroAssinatura === "vencendo" && atraso <= 0 && (a.diasParaVencimento ?? 99) <= 3 && a.status === "ativa") ||
+      (filtroAssinatura === "atrasada" && (a.status === "atrasada" || atraso >= 1)) ||
+      (filtroAssinatura === "suspensa" && (a.suspenderPublicacao || a.coluna?.status === "suspensa")) ||
+      a.status === filtroAssinatura
+
     const matchStatus =
       statusFiltro === "todos" ||
       (statusFiltro === "pago" && a.status === "ativa") ||
       a.status === statusFiltro
-    return matchBusca && matchStatus
+    return matchBusca && matchStatus && matchFiltroAss
   })
 
   const pedidosFiltrados = pedidos.filter((p) => {
@@ -325,15 +398,42 @@ export function AdminFinanceiroView({
 
       {/* Seção 1: Assinaturas de Colunistas (Mensalidades) */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-base font-bold flex items-center gap-2 text-slate-900 dark:text-white">
             <Users className="h-4 w-4 text-primary" />
             Assinaturas de Colunistas ({assinaturasFiltradas.length})
           </h2>
-          <span className="text-xs text-muted-foreground">
-            Total ativo: <strong className="text-emerald-600">R$ {totalAssinaturasPagas.toFixed(2)}</strong>
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              value={filtroAssinatura}
+              onChange={(e) => setFiltroAssinatura(e.target.value)}
+              className="h-9 px-3 rounded-md border border-input bg-background text-xs font-medium"
+            >
+              <option value="todos">Todas as assinaturas</option>
+              <option value="ativa">Ativas</option>
+              <option value="vencendo">Vencendo em até 3 dias</option>
+              <option value="atrasada">Em atraso</option>
+              <option value="suspensa">Coluna suspensa (&ge; 3 dias)</option>
+              <option value="pendente">Pendentes</option>
+            </select>
+            <span className="text-xs text-muted-foreground">
+              Total ativo: <strong className="text-emerald-600">R$ {totalAssinaturasPagas.toFixed(2)}</strong>
+            </span>
+          </div>
         </div>
+
+        {avisoCobranca && (
+          <div
+            className={`p-3 rounded-lg border text-xs font-medium flex items-center gap-2 ${
+              avisoCobranca.tipo === "ok"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-amber-50 border-amber-200 text-amber-800"
+            }`}
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{avisoCobranca.texto}</span>
+          </div>
+        )}
 
         <div className="rounded-md border bg-card overflow-x-auto">
           <Table>
@@ -346,63 +446,159 @@ export function AdminFinanceiroView({
                 <TableHead>Forma / ID MP</TableHead>
                 <TableHead>Valor Mensal</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Cobrança WhatsApp</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {assinaturasFiltradas.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
                     Nenhuma assinatura de colunista localizada.
                   </TableCell>
                 </TableRow>
               ) : (
-                assinaturasFiltradas.map((ass) => (
-                  <TableRow key={ass.id}>
-                    <TableCell>
-                      <div className="font-medium text-sm">
-                        {ass.colunista?.nome || "Colunista"}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {ass.colunista?.email || "-"}
-                        {ass.coluna?.nome ? ` • ${ass.coluna.nome}` : ""}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground font-mono">
-                      {formatarDataHoraBR(ass.colunista?.created_at || ass.created_at)}
-                    </TableCell>
-                    <TableCell className="text-xs font-mono text-emerald-700 dark:text-emerald-400">
-                      {formatarDataHoraBR(ass.ultimo_pagamento)}
-                    </TableCell>
-                    <TableCell className="text-xs font-mono">
-                      {formatarDataSimplesBR(ass.proximo_vencimento)}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <div className="uppercase font-semibold">{ass.forma_pagamento || "PIX"}</div>
-                      {ass.mp_payment_id && (
-                        <div className="text-[10px] text-muted-foreground font-mono">
-                          MP #{ass.mp_payment_id}
+                assinaturasFiltradas.map((ass) => {
+                  const atraso = ass.diasAtraso ?? 0
+                  const suspensa = Boolean(ass.suspenderPublicacao || ass.coluna?.status === "suspensa")
+                  return (
+                    <TableRow key={ass.id}>
+                      <TableCell>
+                        <div className="font-medium text-sm">
+                          {ass.colunista?.nome || "Colunista"}
                         </div>
-                      )}
-                    </TableCell>
-                    <TableCell className="font-semibold text-slate-900 dark:text-white">
-                      R$ {Number(ass.valor_mensal).toFixed(2)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          ass.status === "ativa"
-                            ? "default"
-                            : ass.status === "pendente"
-                            ? "secondary"
-                            : "destructive"
-                        }
-                        className={ass.status === "ativa" ? "bg-emerald-600 hover:bg-emerald-700" : ""}
-                      >
-                        {ass.status === "ativa" ? "Ativa (Paga)" : ass.status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))
+                        <div className="text-xs text-muted-foreground">
+                          {ass.colunista?.email || "-"}
+                          {ass.coluna?.nome ? ` • ${ass.coluna.nome}` : ""}
+                        </div>
+                        {ass.colunista?.telefone && (
+                          <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono">
+                            WhatsApp: {ass.colunista.telefone}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground font-mono">
+                        {formatarDataHoraBR(ass.colunista?.created_at || ass.created_at)}
+                      </TableCell>
+                      <TableCell className="text-xs font-mono text-emerald-700 dark:text-emerald-400">
+                        {formatarDataHoraBR(ass.ultimo_pagamento)}
+                      </TableCell>
+                      <TableCell className="text-xs font-mono">
+                        <div>{formatarDataSimplesBR(ass.proximo_vencimento)}</div>
+                        {ass.proximo_vencimento && atraso > 0 && (
+                          <div className="text-[11px] font-sans font-semibold text-red-600">
+                            {atraso} {atraso === 1 ? "dia" : "dias"} em atraso
+                          </div>
+                        )}
+                        {ass.proximo_vencimento && atraso === 0 && (
+                          <div className="text-[11px] font-sans font-semibold text-amber-600">
+                            Vence hoje
+                          </div>
+                        )}
+                        {ass.proximo_vencimento && atraso < 0 && (ass.diasParaVencimento ?? 99) <= 3 && (
+                          <div className="text-[11px] font-sans font-semibold text-amber-600">
+                            Vence em {ass.diasParaVencimento}d
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="uppercase font-semibold">{ass.forma_pagamento || "PIX"}</div>
+                        {ass.mp_payment_id && (
+                          <div className="text-[10px] text-muted-foreground font-mono">
+                            MP #{ass.mp_payment_id}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="font-semibold text-slate-900 dark:text-white">
+                        R$ {Number(ass.valor_mensal).toFixed(2)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant={
+                              suspensa || atraso >= 1 || ass.status === "atrasada"
+                                ? "destructive"
+                                : ass.status === "ativa"
+                                ? "default"
+                                : "secondary"
+                            }
+                            className={
+                              !suspensa && atraso <= 0 && ass.status === "ativa"
+                                ? "bg-emerald-600 hover:bg-emerald-700"
+                                : ""
+                            }
+                          >
+                            {suspensa
+                              ? "Suspensa (≥3d)"
+                              : atraso >= 1 || ass.status === "atrasada"
+                              ? `Atrasada (${atraso}d)`
+                              : ass.status === "ativa"
+                              ? "Ativa (Paga)"
+                              : ass.status}
+                          </Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {ass.whatsappWebUrl && (
+                            <a
+                              href={ass.whatsappWebUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Abrir WhatsApp Web com mensagem e link de pagamento PIX pronto"
+                            >
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                                Cobrar no WhatsApp
+                              </Button>
+                            </a>
+                          )}
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={cobrandoApiId === ass.id || !ass.colunista?.telefone}
+                            onClick={() => handleDispararWhatsAppApi(ass)}
+                            title={
+                              ass.colunista?.telefone
+                                ? "Disparar automaticamente pela API WhatsApp configurada"
+                                : "Colunista sem telefone cadastrado"
+                            }
+                            className="h-8 px-2.5 text-xs gap-1"
+                          >
+                            {cobrandoApiId === ass.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Send className="h-3.5 w-3.5" />
+                            )}
+                            Auto
+                          </Button>
+
+                          {ass.linkRenovacao && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleCopiarLinkRenovacao(ass)}
+                              title="Copiar link direto de renovação PIX/Cartão"
+                              className="h-8 px-2"
+                            >
+                              {copiadoLinkId === ass.id ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })
               )}
             </TableBody>
           </Table>

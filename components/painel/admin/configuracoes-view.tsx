@@ -15,6 +15,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  MessageCircle,
 } from "lucide-react";
 
 
@@ -34,6 +35,13 @@ export function ConfiguracoesView() {
   const [afiliadosSaqueMinimo, setAfiliadosSaqueMinimo] = useState(50);
   const [captacaoReescritaAutomatica, setCaptacaoReescritaAutomatica] = useState(true);
   const [geminiApiKey, setGeminiApiKey] = useState("");
+  const [whatsappProvider, setWhatsappProvider] = useState<"auto" | "zapi" | "evolution">("auto");
+  const [whatsappZapiInstanceId, setWhatsappZapiInstanceId] = useState("");
+  const [whatsappZapiToken, setWhatsappZapiToken] = useState("");
+  const [whatsappZapiClientToken, setWhatsappZapiClientToken] = useState("");
+  const [whatsappEvolutionUrl, setWhatsappEvolutionUrl] = useState("");
+  const [whatsappEvolutionApiKey, setWhatsappEvolutionApiKey] = useState("");
+  const [whatsappEvolutionInstance, setWhatsappEvolutionInstance] = useState("");
 
   const carregarConfiguracoes = async () => {
     try {
@@ -51,6 +59,13 @@ export function ConfiguracoesView() {
         setAfiliadosSaqueMinimo(Number(c.afiliados_saque_minimo ?? 50));
         setCaptacaoReescritaAutomatica(Boolean(c.captacao_reescrita_automatica ?? true));
         setGeminiApiKey(String(c.gemini_api_key ?? ""));
+        setWhatsappProvider((String(c.whatsapp_provider || "auto") as "auto" | "zapi" | "evolution"));
+        setWhatsappZapiInstanceId(String(c.whatsapp_zapi_instance_id ?? ""));
+        setWhatsappZapiToken(String(c.whatsapp_zapi_token ?? ""));
+        setWhatsappZapiClientToken(String(c.whatsapp_zapi_client_token ?? ""));
+        setWhatsappEvolutionUrl(String(c.whatsapp_evolution_url ?? ""));
+        setWhatsappEvolutionApiKey(String(c.whatsapp_evolution_apikey ?? ""));
+        setWhatsappEvolutionInstance(String(c.whatsapp_evolution_instance ?? ""));
       }
     } catch (err) {
       console.error("Erro ao carregar configurações:", err);
@@ -85,6 +100,13 @@ export function ConfiguracoesView() {
           afiliados_saque_minimo: Number(afiliadosSaqueMinimo),
           captacao_reescrita_automatica: captacaoReescritaAutomatica,
           gemini_api_key: geminiApiKey.trim(),
+          whatsapp_provider: whatsappProvider,
+          whatsapp_zapi_instance_id: whatsappZapiInstanceId.trim(),
+          whatsapp_zapi_token: whatsappZapiToken.trim(),
+          whatsapp_zapi_client_token: whatsappZapiClientToken.trim(),
+          whatsapp_evolution_url: whatsappEvolutionUrl.trim(),
+          whatsapp_evolution_apikey: whatsappEvolutionApiKey.trim(),
+          whatsapp_evolution_instance: whatsappEvolutionInstance.trim(),
         }),
       });
 
@@ -388,6 +410,108 @@ export function ConfiguracoesView() {
                   Se informada, a reescrita usará IA (Gemini 1.5 Flash). Se vazio, utiliza o motor algorítmico nativo de paráfrase do sistema sem custos.
                 </p>
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bloco 4: Cobrança Automática via WhatsApp (Z-API ou Evolution API) */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <MessageCircle className="w-4 h-4 text-emerald-600" />
+            WhatsApp Automático — Régua de Cobrança (Colunistas)
+          </h2>
+
+          <p className="text-xs text-slate-500">
+            Configure uma instância da <strong>Z-API</strong> ou <strong>Evolution API</strong> para disparos automáticos diários (D-3, D0, D+3 e D+7) com suspensão automática após 3 dias de atraso. Caso fique em branco, o botão &ldquo;Cobrar no WhatsApp&rdquo; do Financeiro continua funcionando via WhatsApp Web.
+          </p>
+
+          <div className="space-y-1.5 max-w-xs">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              Provedor Preferencial
+            </label>
+            <select
+              value={whatsappProvider}
+              onChange={(e) =>
+                setWhatsappProvider(e.target.value as "auto" | "zapi" | "evolution")
+              }
+              className="w-full h-10 px-3 rounded-md border border-input bg-background text-sm"
+            >
+              <option value="auto">Automático (usa o que estiver preenchido)</option>
+              <option value="zapi">Z-API</option>
+              <option value="evolution">Evolution API</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Z-API Instance ID
+              </label>
+              <Input
+                placeholder="Ex: 3C9A..."
+                value={whatsappZapiInstanceId}
+                onChange={(e) => setWhatsappZapiInstanceId(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Z-API Token
+              </label>
+              <Input
+                type="password"
+                placeholder="Token da instância"
+                value={whatsappZapiToken}
+                onChange={(e) => setWhatsappZapiToken(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Z-API Client-Token (Opcional)
+              </label>
+              <Input
+                type="password"
+                placeholder="Client-Token"
+                value={whatsappZapiClientToken}
+                onChange={(e) => setWhatsappZapiClientToken(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Evolution API URL
+              </label>
+              <Input
+                placeholder="https://api.seudominio.com"
+                value={whatsappEvolutionUrl}
+                onChange={(e) => setWhatsappEvolutionUrl(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Evolution API Key
+              </label>
+              <Input
+                type="password"
+                placeholder="apikey"
+                value={whatsappEvolutionApiKey}
+                onChange={(e) => setWhatsappEvolutionApiKey(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Evolution Nome da Instância
+              </label>
+              <Input
+                placeholder="Ex: empire-financeiro"
+                value={whatsappEvolutionInstance}
+                onChange={(e) => setWhatsappEvolutionInstance(e.target.value)}
+              />
             </div>
           </div>
         </div>

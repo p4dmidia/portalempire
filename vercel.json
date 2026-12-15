@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/anuncios",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/cobrancas-colunistas",
+      "schedule": "0 12 * * *"
     }
   ]
 }

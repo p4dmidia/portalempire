@@ -6,6 +6,7 @@ import { sanitizeContentHtml } from "@/lib/utils/sanitize";
 import { slugify } from "@/lib/utils/slugify";
 import { CATEGORIAS_PADRAO_SISTEMA } from "@/lib/portal/queries";
 import { definirExpiracaoDestaque, removerExpiracaoDestaque, calcularDataExpiracao } from "@/lib/portal/destaques-storage";
+import { verificarPermissaoPublicacaoColunista } from "@/lib/colunista/verificar-publicacao";
 import * as z from "zod";
 
 export const maxDuration = 10;
@@ -74,6 +75,20 @@ export async function PUT(
     }
 
     const data = parsed.data;
+
+    if (
+      profile.role === "colunista" &&
+      (data.status === "publicado" || data.status === "agendado")
+    ) {
+      const permissao = await verificarPermissaoPublicacaoColunista(profile.id);
+      if (!permissao.permitido) {
+        return NextResponse.json(
+          { error: permissao.motivo || "Publicação bloqueada por pendência na assinatura." },
+          { status: 403 }
+        );
+      }
+    }
+
     const updateData: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };

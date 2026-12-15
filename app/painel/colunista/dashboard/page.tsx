@@ -3,6 +3,8 @@ import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { calcularVisualizacoesRealistas } from "@/lib/portal/views-realistas";
+import { calcularSituacaoVencimento, formatarDataBR } from "@/lib/colunista/cobranca-datas";
+import { gerarTokenRenovacaoColunista } from "@/lib/colunista/cobranca-token";
 import {
   Columns,
   FileText,
@@ -25,6 +27,9 @@ export default async function ColunistaDashboardPage() {
   let colunas: Array<{ id: string; nome: string; slug: string; status: string }> = [];
   let artigos: Array<{ id: string; titulo: string; slug: string; visualizacoes: number | null; status: string; publicado_em: string | null }> = [];
   let isAssinaturaAtiva = false;
+  let diasAtraso = 0;
+  let proximoVencimento: string | null = null;
+  let colunaSuspensa = false;
 
   try {
     const [colunasRes, artigosRes, assinaturaRes] = await Promise.all([
@@ -55,10 +60,15 @@ export default async function ColunistaDashboardPage() {
     totalColunas = colunasRes.count || colunas.length;
     artigos = (artigosRes.data as typeof artigos) || [];
     totalArtigos = artigosRes.count || artigos.length;
+    colunaSuspensa = colunas.some((c) => c.status === "suspensa");
+    proximoVencimento = assinaturaRes?.data?.proximo_vencimento || null;
+    const situacao = calcularSituacaoVencimento(proximoVencimento);
+    diasAtraso = situacao.diasAtraso;
     isAssinaturaAtiva =
-      assinaturaRes?.data?.status === "ativa" ||
-      user?.user_metadata?.assinatura_ativa === true ||
-      user?.user_metadata?.pagamento_aprovado === true;
+      (assinaturaRes?.data?.status === "ativa" && diasAtraso < 3 && !colunaSuspensa) ||
+      (!assinaturaRes?.data &&
+        (user?.user_metadata?.assinatura_ativa === true ||
+          user?.user_metadata?.pagamento_aprovado === true));
   } catch (err) {
     console.error("[ColunistaDashboard] Erro ao carregar métricas:", err);
   }
@@ -67,6 +77,9 @@ export default async function ColunistaDashboardPage() {
     (acc, a) => acc + calcularVisualizacoesRealistas(a),
     0
   );
+  const tokenRenovacao = gerarTokenRenovacaoColunista(profile.id);
+  const urlRenovacao = `/renovar-assinatura?token=${encodeURIComponent(tokenRenovacao)}`;
+  const precisaAlertaPagamento = !isAssinaturaAtiva || diasAtraso > 0 || colunaSuspensa;
 
   return (
     <div className="space-y-6">
@@ -105,23 +118,52 @@ export default async function ColunistaDashboardPage() {
         </div>
       </div>
 
-      {/* Banner de Assinatura Pendente/Atrasada (se não estiver ativa) */}
-      {!isAssinaturaAtiva && (
-        <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-200">
+      {/* Banner de Assinatura Pendente/Atrasada */}
+      {precisaAlertaPagamento && (
+        <div
+          className={`p-4 border rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            colunaSuspensa || diasAtraso >= 3
+              ? "bg-red-500/10 border-red-500/30 text-red-900 dark:text-red-200"
+              : "bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
+          }`}
+        >
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl shrink-0">
+            <div
+              className={`p-2 rounded-xl shrink-0 ${
+                colunaSuspensa || diasAtraso >= 3
+                  ? "bg-red-500/20 text-red-600 dark:text-red-400"
+                  : "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+              }`}
+            >
               <AlertCircle className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-sm font-bold">Assinatura de Colunista Pendente</div>
-              <div className="text-xs text-amber-700 dark:text-amber-300">
-                Ative seu plano mensal para manter sua coluna indexada e liberar os 20% recorrentes no Programa de Afiliados.
+              <div className="text-sm font-bold">
+                {colunaSuspensa || diasAtraso >= 3
+                  ? `Publicação Suspensa (${diasAtraso} dia(s) de atraso)`
+                  : diasAtraso > 0
+                  ? `Mensalidade Vencida há ${diasAtraso} dia(s)`
+                  : "Assinatura de Colunista Pendente"}
+              </div>
+              <div className="text-xs opacity-90">
+                {colunaSuspensa || diasAtraso >= 3
+                  ? `Sua coluna foi suspensa após 3 dias de atraso (vencimento ${formatarDataBR(proximoVencimento)}). Pague via PIX para liberar na hora.`
+                  : diasAtraso > 0
+                  ? `Venceu em ${formatarDataBR(proximoVencimento)}. Regularize em até 3 dias após o vencimento para evitar suspensão automática.`
+                  : "Ative seu plano mensal para manter sua coluna indexada e liberar os 20% recorrentes no Programa de Afiliados."}
               </div>
             </div>
           </div>
-          <Link href="/painel/colunista/assinatura" className="shrink-0">
-            <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-semibold">
-              Pagar Mensalidade &rarr;
+          <Link href={urlRenovacao} className="shrink-0">
+            <Button
+              size="sm"
+              className={`font-semibold text-white ${
+                colunaSuspensa || diasAtraso >= 3
+                  ? "bg-red-600 hover:bg-red-700"
+                  : "bg-amber-600 hover:bg-amber-700"
+              }`}
+            >
+              Pagar Mensalidade Agora &rarr;
             </Button>
           </Link>
         </div>

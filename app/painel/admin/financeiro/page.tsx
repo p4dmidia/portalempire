@@ -5,12 +5,22 @@ import {
   AdminPedidoItem,
   AdminAssinaturaColunistaItem,
 } from "@/components/painel/financeiro/admin-financeiro-view";
+import { calcularSituacaoVencimento } from "@/lib/colunista/cobranca-datas";
+import {
+  gerarUrlRenovacaoColunista,
+  resolverSiteUrlPublica,
+} from "@/lib/colunista/cobranca-token";
+import {
+  gerarLinkWhatsAppWeb,
+  montarMensagemCobrancaWhatsApp,
+} from "@/lib/whatsapp/cobranca";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminFinanceiroPage() {
   await requireRole(["admin"]);
   const supabase = getSupabaseAdmin();
+  const siteUrl = resolverSiteUrlPublica();
 
   const [{ data: pedidos }, { data: assinaturasRaw }, { data: colunasRaw }] = await Promise.all([
     supabase
@@ -32,7 +42,7 @@ export default async function AdminFinanceiroPage() {
       .select(`
         *,
         colunista:profiles!colunista_id(
-          id, nome, email, created_at, status
+          id, nome, email, telefone, created_at, status
         )
       `)
       .order("ultimo_pagamento", { ascending: false, nullsFirst: false }),
@@ -49,19 +59,44 @@ export default async function AdminFinanceiroPage() {
     }
   }
 
-  const assinaturas: AdminAssinaturaColunistaItem[] = (assinaturasRaw || []).map((a: any) => ({
-    id: a.id,
-    colunista_id: a.colunista_id,
-    valor_mensal: Number(a.valor_mensal || 0),
-    mp_payment_id: a.mp_payment_id || null,
-    status: a.status || "pendente",
-    forma_pagamento: a.forma_pagamento || "pix",
-    proximo_vencimento: a.proximo_vencimento || null,
-    ultimo_pagamento: a.ultimo_pagamento || null,
-    created_at: a.created_at,
-    colunista: a.colunista || null,
-    coluna: colunaPorDono.get(a.colunista_id) || null,
-  }));
+  const assinaturas: AdminAssinaturaColunistaItem[] = (assinaturasRaw || []).map((a: any) => {
+    const coluna = colunaPorDono.get(a.colunista_id) || null;
+    const situacao = calcularSituacaoVencimento(a.proximo_vencimento);
+    const valorMensal = Number(a.valor_mensal || 0);
+    const linkRenovacao = gerarUrlRenovacaoColunista(a.colunista_id, siteUrl);
+    const mensagemWhatsApp = montarMensagemCobrancaWhatsApp({
+      nomeColunista: a.colunista?.nome || "Colunista",
+      nomeColuna: coluna?.nome || null,
+      valorMensal: valorMensal > 0 && valorMensal !== 97 ? valorMensal : 250,
+      proximoVencimento: a.proximo_vencimento || null,
+      linkRenovacao,
+      etapa: "manual",
+      diasAtraso: situacao.diasAtraso,
+    });
+    const whatsappWebUrl = gerarLinkWhatsAppWeb(
+      a.colunista?.telefone || "",
+      mensagemWhatsApp
+    );
+
+    return {
+      id: a.id,
+      colunista_id: a.colunista_id,
+      valor_mensal: valorMensal,
+      mp_payment_id: a.mp_payment_id || null,
+      status: a.status || "pendente",
+      forma_pagamento: a.forma_pagamento || "pix",
+      proximo_vencimento: a.proximo_vencimento || null,
+      ultimo_pagamento: a.ultimo_pagamento || null,
+      created_at: a.created_at,
+      colunista: a.colunista || null,
+      coluna,
+      diasAtraso: situacao.diasAtraso,
+      diasParaVencimento: situacao.diasParaVencimento,
+      suspenderPublicacao: situacao.suspenderPublicacao || coluna?.status === "suspensa",
+      linkRenovacao,
+      whatsappWebUrl,
+    };
+  });
 
   return (
     <AdminFinanceiroView

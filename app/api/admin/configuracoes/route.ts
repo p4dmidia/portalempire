@@ -15,6 +15,13 @@ const configsSchema = z.object({
   afiliados_saque_minimo: z.number().min(1).optional(),
   captacao_reescrita_automatica: z.boolean().optional(),
   gemini_api_key: z.string().optional(),
+  whatsapp_provider: z.enum(["auto", "zapi", "evolution"]).optional(),
+  whatsapp_zapi_instance_id: z.string().optional(),
+  whatsapp_zapi_token: z.string().optional(),
+  whatsapp_zapi_client_token: z.string().optional(),
+  whatsapp_evolution_url: z.string().optional(),
+  whatsapp_evolution_apikey: z.string().optional(),
+  whatsapp_evolution_instance: z.string().optional(),
 });
 
 export async function GET() {
@@ -42,6 +49,13 @@ export async function GET() {
       afiliados_saque_minimo: 50,
       captacao_reescrita_automatica: true,
       gemini_api_key: "",
+      whatsapp_provider: "auto",
+      whatsapp_zapi_instance_id: "",
+      whatsapp_zapi_token: "",
+      whatsapp_zapi_client_token: "",
+      whatsapp_evolution_url: "",
+      whatsapp_evolution_apikey: "",
+      whatsapp_evolution_instance: "",
     };
 
     (configs || []).forEach((c) => {
@@ -145,6 +159,48 @@ export async function PUT(request: NextRequest) {
         chave: "gemini_api_key",
         valor: parsed.data.gemini_api_key ?? "",
         descricao: "Chave da API do Google Gemini para reescrita por inteligência artificial",
+      },
+      {
+        portal_id: portal.id,
+        chave: "whatsapp_provider",
+        valor: parsed.data.whatsapp_provider ?? "auto",
+        descricao: "Provedor de disparo automático WhatsApp para cobranças (auto, zapi, evolution)",
+      },
+      {
+        portal_id: portal.id,
+        chave: "whatsapp_zapi_instance_id",
+        valor: parsed.data.whatsapp_zapi_instance_id ?? "",
+        descricao: "Instance ID da conta Z-API para disparos automáticos no WhatsApp",
+      },
+      {
+        portal_id: portal.id,
+        chave: "whatsapp_zapi_token",
+        valor: parsed.data.whatsapp_zapi_token ?? "",
+        descricao: "Token da instância Z-API para disparos automáticos no WhatsApp",
+      },
+      {
+        portal_id: portal.id,
+        chave: "whatsapp_zapi_client_token",
+        valor: parsed.data.whatsapp_zapi_client_token ?? "",
+        descricao: "Client-Token de segurança opcional da Z-API",
+      },
+      {
+        portal_id: portal.id,
+        chave: "whatsapp_evolution_url",
+        valor: parsed.data.whatsapp_evolution_url ?? "",
+        descricao: "URL base da Evolution API para disparos automáticos no WhatsApp",
+      },
+      {
+        portal_id: portal.id,
+        chave: "whatsapp_evolution_apikey",
+        valor: parsed.data.whatsapp_evolution_apikey ?? "",
+        descricao: "API Key da Evolution API",
+      },
+      {
+        portal_id: portal.id,
+        chave: "whatsapp_evolution_instance",
+        valor: parsed.data.whatsapp_evolution_instance ?? "",
+        descricao: "Nome da instância conectada na Evolution API",
       },
     ];
 

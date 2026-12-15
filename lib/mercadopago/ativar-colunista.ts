@@ -64,10 +64,36 @@ export async function verificarEAtivarColunistaPorPagamento(params: {
   const strPaymentId = String(pagamento.id);
   const valorPago = Number(pagamento.transaction_amount || 250.0);
   const hoje = new Date();
-  const proximoVencimento = new Date(hoje.getTime() + 30 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
+  const hojeStr = hoje.toISOString().slice(0, 10);
   const mesReferencia = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+
+  // Ler assinatura antes da RPC para preservar dias pagos antecipadamente e garantir idempotência
+  const { data: assinaturaPrevia } = await supabaseAdmin
+    .from("assinaturas_colunistas")
+    .select("id, proximo_vencimento, mp_payment_id, status")
+    .eq("colunista_id", colunistaId)
+    .maybeSingle();
+
+  const jaProcessadoMesmoPagamento =
+    assinaturaPrevia?.mp_payment_id === strPaymentId &&
+    assinaturaPrevia?.status === "ativa";
+
+  let dataBaseVencimento = hoje;
+  if (
+    assinaturaPrevia?.proximo_vencimento &&
+    assinaturaPrevia.proximo_vencimento > hojeStr
+  ) {
+    const parsedVenc = new Date(`${assinaturaPrevia.proximo_vencimento}T12:00:00.000Z`);
+    if (!isNaN(parsedVenc.getTime())) {
+      dataBaseVencimento = parsedVenc;
+    }
+  }
+  const proximoVencimento =
+    jaProcessadoMesmoPagamento && assinaturaPrevia?.proximo_vencimento
+      ? assinaturaPrevia.proximo_vencimento
+      : new Date(dataBaseVencimento.getTime() + 30 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .slice(0, 10);
 
   const metaCidadeId =
     cidadeId || (pagamento.metadata?.cidade_id as string | undefined) || null;
@@ -164,18 +190,20 @@ export async function verificarEAtivarColunistaPorPagamento(params: {
 
     if (assinaturaExistente) {
       assinaturaId = assinaturaExistente.id;
-      await supabaseAdmin
-        .from("assinaturas_colunistas")
-        .update({
-          status: "ativa",
-          valor_mensal: valorPago,
-          mp_payment_id: strPaymentId,
-          forma_pagamento: pagamento.payment_method_id || pagamento.payment_type_id || "pix",
-          proximo_vencimento: proximoVencimento,
-          ultimo_pagamento: hoje.toISOString(),
-          updated_at: hoje.toISOString(),
-        })
-        .eq("id", assinaturaExistente.id);
+      if (!jaProcessadoMesmoPagamento || assinaturaPrevia?.proximo_vencimento !== proximoVencimento) {
+        await supabaseAdmin
+          .from("assinaturas_colunistas")
+          .update({
+            status: "ativa",
+            valor_mensal: valorPago,
+            mp_payment_id: strPaymentId,
+            forma_pagamento: pagamento.payment_method_id || pagamento.payment_type_id || "pix",
+            proximo_vencimento: proximoVencimento,
+            ultimo_pagamento: hoje.toISOString(),
+            updated_at: hoje.toISOString(),
+          })
+          .eq("id", assinaturaExistente.id);
+      }
     } else {
       const { data: novaAssinatura } = await supabaseAdmin
         .from("assinaturas_colunistas")
