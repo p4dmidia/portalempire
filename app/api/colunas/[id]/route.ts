@@ -16,6 +16,7 @@ const ColunaUpdateSchema = z.object({
   cidade_id: z.string().uuid().nullable().optional(),
   descricao: z.string().max(500).nullable().optional(),
   capa_url: z.string().url().nullable().optional(),
+  dono_foto_url: z.string().url().nullable().optional(),
   aceita_anuncios: z.boolean().optional(),
   status: z.enum(["pendente", "ativa", "suspensa"]).optional(),
 });
@@ -122,28 +123,70 @@ export async function PUT(
       updates.status = dadosValidados.status;
     }
 
-    let { data: colunaAtualizada, error: updateError } = await supabase
-      .from("colunas")
-      .update(updates)
-      .eq("id", id)
-      .select(`
-        *,
-        cidade:cidades(id, nome, slug, uf),
-        dono:profiles(id, nome, email, foto_url, slug)
-      `)
-      .maybeSingle();
+    // Atualizar foto de perfil do colunista (profiles.foto_url) quando enviada pelo admin ou dono
+    let donoFotoAtualizada = false;
+    if (
+      dadosValidados.dono_foto_url !== undefined &&
+      colunaExistente.dono_id &&
+      (profile.role === "admin" || colunaExistente.dono_id === profile.id)
+    ) {
+      const { error: errFoto } = await supabaseAdmin
+        .from("profiles")
+        .update({ foto_url: dadosValidados.dono_foto_url || null })
+        .eq("id", colunaExistente.dono_id);
+
+      if (errFoto) {
+        return NextResponse.json(
+          { error: `Erro ao atualizar foto de perfil do colunista: ${errFoto.message}` },
+          { status: 400 }
+        );
+      }
+      donoFotoAtualizada = true;
+    }
+
+    const hasColunaUpdates = Object.keys(updates).length > 0;
+    let { data: colunaAtualizada, error: updateError } = hasColunaUpdates
+      ? await supabase
+          .from("colunas")
+          .update(updates)
+          .eq("id", id)
+          .select(`
+            *,
+            cidade:cidades(id, nome, slug, uf),
+            dono:profiles(id, nome, email, foto_url, slug)
+          `)
+          .maybeSingle()
+      : await supabase
+          .from("colunas")
+          .select(`
+            *,
+            cidade:cidades(id, nome, slug, uf),
+            dono:profiles(id, nome, email, foto_url, slug)
+          `)
+          .eq("id", id)
+          .maybeSingle();
 
     if (updateError || !colunaAtualizada) {
-      const resAdminUp = await supabaseAdmin
-        .from("colunas")
-        .update(updates)
-        .eq("id", id)
-        .select(`
-          *,
-          cidade:cidades(id, nome, slug, uf),
-          dono:profiles(id, nome, email, foto_url, slug)
-        `)
-        .maybeSingle();
+      const resAdminUp = hasColunaUpdates
+        ? await supabaseAdmin
+            .from("colunas")
+            .update(updates)
+            .eq("id", id)
+            .select(`
+              *,
+              cidade:cidades(id, nome, slug, uf),
+              dono:profiles(id, nome, email, foto_url, slug)
+            `)
+            .maybeSingle()
+        : await supabaseAdmin
+            .from("colunas")
+            .select(`
+              *,
+              cidade:cidades(id, nome, slug, uf),
+              dono:profiles(id, nome, email, foto_url, slug)
+            `)
+            .eq("id", id)
+            .maybeSingle();
       if (resAdminUp.data) {
         colunaAtualizada = resAdminUp.data;
         updateError = null;
@@ -197,6 +240,14 @@ export async function PUT(
       revalidatePath(`/coluna/${colunaExistente.slug}`);
       if (colunaAtualizada && colunaAtualizada.slug !== colunaExistente.slug) {
         revalidatePath(`/coluna/${colunaAtualizada.slug}`);
+      }
+      if (donoFotoAtualizada) {
+        const donoObj = Array.isArray(colunaAtualizada?.dono)
+          ? colunaAtualizada.dono[0]
+          : (colunaAtualizada?.dono as { slug?: string } | null);
+        if (donoObj?.slug) {
+          revalidatePath(`/autor/${donoObj.slug}`);
+        }
       }
       const cidSlug = Array.isArray(colunaAtualizada?.cidade)
         ? colunaAtualizada.cidade[0]?.slug

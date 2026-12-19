@@ -8,9 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Loader2, Upload, ImageIcon, Columns, Lock, MapPin } from "lucide-react";
+import { Loader2, Upload, ImageIcon, Columns, Lock, MapPin, User } from "lucide-react";
 import { slugify } from "@/lib/utils/slugify";
-import { createClient } from "@/lib/supabase/client";
 import type { CidadeData, ColunaData } from "@/lib/portal/queries";
 
 interface ColunaFormDialogProps {
@@ -39,10 +38,12 @@ export function ColunaFormDialog({
   const [cidadeId, setCidadeId] = useState("");
   const [descricao, setDescricao] = useState("");
   const [capaUrl, setCapaUrl] = useState("");
+  const [donoFotoUrl, setDonoFotoUrl] = useState("");
   const [aceitaAnuncios, setAceitaAnuncios] = useState(true);
   const [status, setStatus] = useState<"pendente" | "ativa" | "suspensa">("ativa");
 
   const [isUploading, setIsUploading] = useState(false);
+  const [isUploadingPerfil, setIsUploadingPerfil] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +54,7 @@ export function ColunaFormDialog({
       setCidadeId(coluna.cidade_id || "");
       setDescricao(coluna.descricao || "");
       setCapaUrl(coluna.capa_url || "");
+      setDonoFotoUrl(coluna.dono?.foto_url || "");
       setAceitaAnuncios(coluna.aceita_anuncios !== false);
       setStatus(coluna.status || "ativa");
     } else {
@@ -61,6 +63,7 @@ export function ColunaFormDialog({
       setCidadeId("");
       setDescricao("");
       setCapaUrl("");
+      setDonoFotoUrl("");
       setAceitaAnuncios(true);
       setStatus(userRole === "admin" ? "ativa" : "pendente");
     }
@@ -75,39 +78,69 @@ export function ColunaFormDialog({
     }
   };
 
+  const uploadImagemServidor = async (
+    file: File,
+    tipo: "capa" | "perfil"
+  ): Promise<string> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("tipo", tipo);
+    formData.append("targetUserId", coluna?.dono_id || userId);
+
+    const res = await fetch("/api/colunas/upload", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.url) {
+      throw new Error(data?.error || "Falha ao enviar imagem para o servidor.");
+    }
+    return data.url as string;
+  };
+
   const handleUploadCapa = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      alert("A capa não pode ultrapassar 5MB.");
+      setError("A capa não pode ultrapassar 5MB.");
       return;
     }
 
     setIsUploading(true);
+    setError(null);
     try {
-      const supabase = createClient();
-      const fileExt = file.name.split(".").pop() || "webp";
-      const fileName = `${userId}/capa-${Date.now()}.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("colunas")
-        .upload(fileName, file, { upsert: true });
-
-      if (uploadError) throw uploadError;
-
-      const { data: publicData } = supabase.storage
-        .from("colunas")
-        .getPublicUrl(fileName);
-
-      if (publicData?.publicUrl) {
-        setCapaUrl(publicData.publicUrl);
-      }
+      const url = await uploadImagemServidor(file, "capa");
+      setCapaUrl(url);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Falha no upload";
-      alert(`Erro no upload: ${msg}`);
+      setError(`Erro no upload da capa: ${msg}`);
     } finally {
       setIsUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleUploadFotoPerfil = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("A foto de perfil não pode ultrapassar 5MB.");
+      return;
+    }
+
+    setIsUploadingPerfil(true);
+    setError(null);
+    try {
+      const url = await uploadImagemServidor(file, "perfil");
+      setDonoFotoUrl(url);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Falha no upload";
+      setError(`Erro no upload da foto de perfil: ${msg}`);
+    } finally {
+      setIsUploadingPerfil(false);
+      e.target.value = "";
     }
   };
 
@@ -133,6 +166,10 @@ export function ColunaFormDialog({
         capa_url: capaUrl || null,
         aceita_anuncios: aceitaAnuncios,
       };
+
+      if (isEditing) {
+        payload.dono_foto_url = donoFotoUrl || null;
+      }
 
       if (userRole === "admin") {
         payload.status = status;
@@ -257,6 +294,71 @@ export function ColunaFormDialog({
             </p>
           </div>
 
+          {/* Foto de Perfil do Colunista (Avatar) */}
+          {isEditing && coluna?.dono_id && (
+            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                <Label className="text-xs font-semibold">
+                  Foto de Perfil do Colunista
+                  {coluna.dono?.nome ? ` (${coluna.dono.nome})` : ""}
+                </Label>
+                <p className="text-[11px] text-slate-500 leading-tight mt-0.5">
+                  Foto redonda exibida nos cards do carrossel de colunistas, assinatura das matérias e cabeçalho da coluna.
+                </p>
+              </div>
+              <div className="flex items-center gap-4">
+                <label
+                  htmlFor="upload-foto-dono-coluna"
+                  className="relative w-16 h-16 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+                  title="Clique para enviar foto de perfil"
+                >
+                  {donoFotoUrl ? (
+                    <Image
+                      src={donoFotoUrl}
+                      alt={coluna.dono?.nome || "Colunista"}
+                      fill
+                      className="object-cover"
+                    />
+                  ) : (
+                    <User className="w-7 h-7 text-slate-400" />
+                  )}
+                </label>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label
+                    htmlFor="upload-foto-dono-coluna"
+                    className="inline-flex items-center justify-center gap-2 cursor-pointer bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold transition-colors"
+                  >
+                    {isUploadingPerfil ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    {isUploadingPerfil ? "Enviando Foto..." : "Enviar Foto de Perfil"}
+                  </Label>
+                  {donoFotoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setDonoFotoUrl("")}
+                      className="text-xs text-red-500 hover:underline px-1"
+                    >
+                      Remover
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  id="upload-foto-dono-coluna"
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleUploadFotoPerfil}
+                  disabled={isUploadingPerfil}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Imagem de Capa / Banner */}
           <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div>
@@ -265,7 +367,11 @@ export function ColunaFormDialog({
                 Esta é a marca visual permanente da sua coluna (recomendado: 1200x400 a 1920x600 px). Ela fica fixa no topo da sua página e no cabeçalho dos seus artigos, sendo independente das fotos de cada matéria.
               </p>
             </div>
-            <div className="relative aspect-[21/9] w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center">
+            <label
+              htmlFor="upload-capa-coluna"
+              className="relative aspect-[21/9] w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer hover:opacity-95 transition-opacity"
+              title="Clique aqui para selecionar a imagem de capa"
+            >
               {capaUrl ? (
                 <Image
                   src={capaUrl}
@@ -276,10 +382,10 @@ export function ColunaFormDialog({
               ) : (
                 <div className="text-center p-4 text-slate-400">
                   <ImageIcon className="w-8 h-8 mx-auto mb-1 opacity-50" />
-                  <span className="text-xs">Nenhum banner selecionado</span>
+                  <span className="text-xs">Nenhum banner selecionado (clique para enviar)</span>
                 </div>
               )}
-            </div>
+            </label>
 
             <Label
               htmlFor="upload-capa-coluna"

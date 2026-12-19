@@ -131,41 +131,31 @@ export function PerfilForm({ initialProfile }: { initialProfile: Profile }) {
     setIsUploadingPhoto(true);
     setFeedback(null);
 
-    const supabase = createClient();
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${profile.id}/avatar-${Date.now()}.${fileExt}`;
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("tipo", "perfil");
+      formData.append("saveProfile", "1");
 
-    const { error: uploadError } = await supabase.storage
-      .from("perfis")
-      .upload(fileName, file, { upsert: true });
+      const res = await fetch("/api/colunas/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.url) {
+        throw new Error(json?.error || "Erro ao enviar foto.");
+      }
 
-    if (uploadError) {
-      setFeedback({ type: "error", message: `Erro no upload da foto: ${uploadError.message}` });
+      setProfile((prev) => ({ ...prev, foto_url: json.url }));
+      setFeedback({ type: "success", message: "Foto de perfil atualizada!" });
+      router.refresh();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Erro ao enviar foto.";
+      setFeedback({ type: "error", message: `Erro no upload da foto: ${msg}` });
+    } finally {
       setIsUploadingPhoto(false);
-      return;
+      e.target.value = "";
     }
-
-    const { data: publicUrlData } = supabase.storage
-      .from("perfis")
-      .getPublicUrl(fileName);
-
-    const fotoUrl = publicUrlData.publicUrl;
-
-    const { error: updateError } = await supabase
-      .from("profiles")
-      .update({ foto_url: fotoUrl })
-      .eq("id", profile.id);
-
-    if (updateError) {
-      setFeedback({ type: "error", message: `Erro ao salvar URL da foto: ${updateError.message}` });
-      setIsUploadingPhoto(false);
-      return;
-    }
-
-    setProfile((prev) => ({ ...prev, foto_url: fotoUrl }));
-    setFeedback({ type: "success", message: "Foto de perfil atualizada!" });
-    setIsUploadingPhoto(false);
-    router.refresh();
   };
 
   const onSubmitSenha = async (data: SenhaFormData) => {
@@ -208,7 +198,11 @@ export function PerfilForm({ initialProfile }: { initialProfile: Profile }) {
               <CardDescription>Sua identidade no portal</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center text-center space-y-4">
-              <div className="relative w-28 h-28 rounded-full overflow-hidden border-2 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+              <label
+                htmlFor="upload-foto"
+                className="relative w-28 h-28 rounded-full overflow-hidden border-2 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer hover:opacity-90 transition-opacity"
+                title="Clique para enviar sua foto"
+              >
                 {profile.foto_url ? (
                   <Image
                     src={profile.foto_url}
@@ -219,7 +213,7 @@ export function PerfilForm({ initialProfile }: { initialProfile: Profile }) {
                 ) : (
                   <User className="w-12 h-12 text-slate-400" />
                 )}
-              </div>
+              </label>
 
               <div>
                 <Label
