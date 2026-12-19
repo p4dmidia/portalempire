@@ -359,7 +359,17 @@ export function AdminUsuariosClient({
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: Record<string, any> = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error(
+          res.ok
+            ? "Resposta inválida do servidor."
+            : `Erro no servidor (HTTP ${res.status}).`
+        );
+      }
       if (!res.ok) {
         throw new Error(data.error || "Erro ao cadastrar usuário.");
       }
@@ -793,6 +803,7 @@ export function AdminUsuariosClient({
                         <Input
                           id="invite-senha"
                           type={showSenha ? "text" : "password"}
+                          autoComplete="new-password"
                           required
                           placeholder="Mínimo 8 caracteres"
                           value={inviteSenha}
@@ -816,6 +827,7 @@ export function AdminUsuariosClient({
                         <Input
                           id="invite-confirmar-senha"
                           type={showConfirmarSenha ? "text" : "password"}
+                          autoComplete="new-password"
                           required
                           placeholder="Repita a senha digitada"
                           value={inviteConfirmarSenha}

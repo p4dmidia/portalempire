@@ -3,6 +3,7 @@ import { getProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createClientJs } from "@supabase/supabase-js";
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
 import * as z from "zod";
 
 const updateUserSchema = z.object({
@@ -171,11 +172,22 @@ export async function POST(request: NextRequest) {
 
       // 2. Fallback resiliente caso auth.admin.createUser falhe por permissão ("User not allowed")
       if (!newUserId) {
-        const publicClient = createClientJs(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-          { auth: { persistSession: false, autoRefreshToken: false } }
-        );
+        const supabaseUrl = getRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+        const supabaseAnonKey = getRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+
+        if (!supabaseUrl || !supabaseAnonKey) {
+          return NextResponse.json(
+            {
+              error:
+                "Variáveis NEXT_PUBLIC_SUPABASE_URL ou NEXT_PUBLIC_SUPABASE_ANON_KEY não configuradas no ambiente.",
+            },
+            { status: 500 }
+          );
+        }
+
+        const publicClient = createClientJs(supabaseUrl, supabaseAnonKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
 
         const { data: signUpData, error: signUpError } = await publicClient.auth.signUp({
           email,
@@ -187,10 +199,25 @@ export async function POST(request: NextRequest) {
 
         if (signUpError) {
           const errLower = signUpError.message.toLowerCase();
-          const msg = errLower.includes("already registered") || errLower.includes("unique")
-            ? "Este e-mail já está cadastrado no sistema."
-            : signUpError.message;
+          let msg = signUpError.message;
+          if (errLower.includes("already registered") || errLower.includes("unique")) {
+            msg = "Este e-mail já está cadastrado no sistema.";
+          } else if (errLower.includes("<!doctype") || errLower.includes("not valid json")) {
+            msg =
+              "O servidor recebeu HTML em vez de JSON do Supabase Auth. Verifique se NEXT_PUBLIC_SUPABASE_URL está configurada corretamente.";
+          }
           return NextResponse.json({ error: msg }, { status: 400 });
+        }
+
+        if (
+          signUpData.user &&
+          Array.isArray(signUpData.user.identities) &&
+          signUpData.user.identities.length === 0
+        ) {
+          return NextResponse.json(
+            { error: "Este e-mail já está cadastrado no sistema." },
+            { status: 400 }
+          );
         }
 
         newUserId = signUpData.user?.id || null;
@@ -255,21 +282,21 @@ export async function POST(request: NextRequest) {
         uf: uf?.trim()?.toUpperCase() || null,
       };
 
-      const { error: updateErr1 } = await supabase
+      const { error: updateErr1 } = await supabaseAdmin
         .from("profiles")
         .update(updatesComColunas)
         .eq("id", newUserId);
 
       if (updateErr1) {
         // Fallback 1: tenta salvar apenas com a coluna endereco
-        const { error: updateErr2 } = await supabase
+        const { error: updateErr2 } = await supabaseAdmin
           .from("profiles")
           .update({ ...profileUpdates, endereco: enderecoCompleto || null })
           .eq("id", newUserId);
 
         if (updateErr2) {
           // Fallback 2: salva sem colunas extras (dados preservados em redes_sociais)
-          await supabase
+          await supabaseAdmin
             .from("profiles")
             .update(profileUpdates)
             .eq("id", newUserId);
