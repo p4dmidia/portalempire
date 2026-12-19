@@ -132,11 +132,12 @@ export function AdminFinanceiroView({
   initialAssinaturas = [],
 }: AdminFinanceiroViewProps) {
   const [pedidos, setPedidos] = useState<AdminPedidoItem[]>(initialPedidos)
-  const [assinaturas] = useState<AdminAssinaturaColunistaItem[]>(initialAssinaturas)
+  const [assinaturas, setAssinaturas] = useState<AdminAssinaturaColunistaItem[]>(initialAssinaturas)
   const [busca, setBusca] = useState("")
   const [statusFiltro, setStatusFiltro] = useState<string>("todos")
   const [filtroAssinatura, setFiltroAssinatura] = useState<string>("todos")
   const [confirmandoId, setConfirmandoId] = useState<string | null>(null)
+  const [confirmandoAssId, setConfirmandoAssId] = useState<string | null>(null)
   const [cobrandoApiId, setCobrandoApiId] = useState<string | null>(null)
   const [copiadoLinkId, setCopiadoLinkId] = useState<string | null>(null)
   const [avisoCobranca, setAvisoCobranca] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null)
@@ -257,6 +258,60 @@ export function AdminFinanceiroView({
       setTimeout(() => setCopiadoLinkId(null), 2500)
     } catch {
       alert("Não foi possível copiar automaticamente.")
+    }
+  }
+
+  const handleConfirmarAssinaturaManual = async (ass: AdminAssinaturaColunistaItem) => {
+    const nome = ass.colunista?.nome || "este colunista"
+    if (
+      !confirm(
+        `Confirmar pagamento manual de ${nome}?\n\nIsso irá marcar a assinatura como ativa, estender o vencimento por +30 dias e liberar imediatamente a publicação na coluna.`
+      )
+    ) {
+      return
+    }
+
+    try {
+      setConfirmandoAssId(ass.id)
+      setAvisoCobranca(null)
+      const res = await fetch(`/api/admin/assinaturas/${ass.id}/confirmar-manual`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ formaPagamento: "manual" }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        throw new Error(json.error || "Erro ao confirmar pagamento.")
+      }
+
+      setAssinaturas((prev) =>
+        prev.map((item) =>
+          item.id === ass.id
+            ? {
+                ...item,
+                status: "ativa",
+                forma_pagamento: json.formaPagamento || "manual",
+                proximo_vencimento: json.proximoVencimento,
+                ultimo_pagamento: json.ultimoPagamento,
+                diasAtraso: 0,
+                diasParaVencimento: 30,
+                suspenderPublicacao: false,
+                coluna: item.coluna ? { ...item.coluna, status: "ativa" } : item.coluna,
+              }
+            : item
+        )
+      )
+      setAvisoCobranca({
+        tipo: "ok",
+        texto: `Pagamento de ${nome} confirmado manualmente! Próximo vencimento: ${formatarDataSimplesBR(json.proximoVencimento)}.`,
+      })
+    } catch (err: unknown) {
+      setAvisoCobranca({
+        tipo: "erro",
+        texto: err instanceof Error ? err.message : "Erro ao confirmar pagamento.",
+      })
+    } finally {
+      setConfirmandoAssId(null)
     }
   }
 
@@ -538,7 +593,25 @@ export function AdminFinanceiroView({
                         </div>
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          {(ass.status !== "ativa" || atraso >= 1 || suspensa || (ass.diasParaVencimento ?? 99) <= 5) && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={confirmandoAssId === ass.id}
+                              onClick={() => handleConfirmarAssinaturaManual(ass)}
+                              title="Confirmar pagamento recebido por fora (+30 dias e desbloqueio imediato)"
+                              className="h-8 gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs"
+                            >
+                              {confirmandoAssId === ass.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                              Confirmar Pgto (+30d)
+                            </Button>
+                          )}
+
                           {ass.whatsappWebUrl && (
                             <a
                               href={ass.whatsappWebUrl}

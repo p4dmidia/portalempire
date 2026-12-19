@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import {
+  calcularSituacaoVencimento,
+  DIAS_TOLERANCIA_SUSPENSAO,
+} from "@/lib/colunista/cobranca-datas";
+import { confirmarPagamentoManualAssinatura } from "@/lib/colunista/confirmar-pagamento-manual";
 
 const ColunaUpdateSchema = z.object({
   nome: z.string().min(3).optional(),
@@ -153,6 +158,36 @@ export async function PUT(
         );
       }
       throw updateError;
+    }
+
+    // Se admin mudou coluna de "suspensa" -> "ativa" e a assinatura está vencida/atrasada, regulariza +30d para evitar novo bloqueio
+    if (
+      profile.role === "admin" &&
+      colunaExistente.status === "suspensa" &&
+      dadosValidados.status === "ativa" &&
+      colunaExistente.dono_id
+    ) {
+      const { data: assinatura } = await supabaseAdmin
+        .from("assinaturas_colunistas")
+        .select("id, status, proximo_vencimento")
+        .eq("colunista_id", colunaExistente.dono_id)
+        .maybeSingle();
+
+      if (assinatura) {
+        const sit = calcularSituacaoVencimento(assinatura.proximo_vencimento);
+        if (
+          assinatura.status === "atrasada" ||
+          assinatura.status === "pendente" ||
+          sit.diasAtraso >= DIAS_TOLERANCIA_SUSPENSAO
+        ) {
+          await confirmarPagamentoManualAssinatura({
+            colunistaId: colunaExistente.dono_id,
+            assinaturaId: assinatura.id,
+            adminId: profile.id,
+            origem: "admin_colunas_editar",
+          });
+        }
+      }
     }
 
     // Revalidar cache

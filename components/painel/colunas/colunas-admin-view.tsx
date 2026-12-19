@@ -57,12 +57,25 @@ export function ColunasAdminView({
     }
   };
 
-  const handleMudarStatus = async (id: string, novoStatus: "ativa" | "suspensa" | "pendente") => {
+  const handleMudarStatus = async (
+    id: string,
+    novoStatus: "ativa" | "suspensa" | "pendente",
+    statusAtual?: string
+  ) => {
+    let renovarAssinatura: boolean | undefined = undefined;
+    if (statusAtual === "suspensa" && novoStatus === "ativa") {
+      const confirmar = confirm(
+        "O colunista já efetuou o pagamento?\n\nClique em OK para reativar a coluna E renovar a assinatura por +30 dias (desbloqueio imediato para publicar)."
+      );
+      if (!confirmar) return;
+      renovarAssinatura = true;
+    }
+
     try {
       const res = await fetch(`/api/admin/colunas/${id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: novoStatus }),
+        body: JSON.stringify({ status: novoStatus, renovarAssinatura }),
       });
 
       const data = await res.json();
@@ -71,7 +84,7 @@ export function ColunasAdminView({
       setColunas((prev) =>
         prev.map((c) => (c.id === id ? { ...c, status: novoStatus } : c))
       );
-      setMensagemSucesso(`Coluna atualizada para "${novoStatus}".`);
+      setMensagemSucesso(data.message || `Coluna atualizada para "${novoStatus}".`);
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Erro ao atualizar status.");
     }
@@ -349,7 +362,7 @@ export function ColunasAdminView({
                               size="sm"
                               variant="ghost"
                               className="h-7 px-2 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 gap-1"
-                              onClick={() => handleMudarStatus(col.id, "ativa")}
+                              onClick={() => handleMudarStatus(col.id, "ativa", col.status)}
                               title="Reativar Coluna"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" /> Reativar
