@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { Profile, UserRole, UserStatus } from "@/lib/auth/types";
 import { Button } from "@/components/ui/button";
@@ -44,6 +44,8 @@ import {
   Trash2,
   Lock,
   Building2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import Image from "next/image";
 import { formatarDataCurta } from "@/lib/utils/date-format";
@@ -121,8 +123,14 @@ export function AdminUsuariosClient({
   const [search, setSearch] = useState("");
   const [filterRole, setFilterRole] = useState<string>("todos");
   const [filterStatus, setFilterStatus] = useState<string>("todos");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loadingActionId, setLoadingActionId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  useEffect(() => {
+    setProfiles(initialProfiles);
+  }, [initialProfiles]);
 
   // Estado para Formulário de Cadastro Direto de Usuário
   const [isInviteOpen, setIsInviteOpen] = useState(false);
@@ -213,6 +221,12 @@ export function AdminUsuariosClient({
 
     return matchesSearch && matchesRole && matchesStatus;
   });
+
+  const totalFiltered = filteredProfiles.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedProfiles = filteredProfiles.slice(startIndex, startIndex + pageSize);
 
   const handleAction = async (
     targetUserId: string,
@@ -379,6 +393,52 @@ export function AdminUsuariosClient({
         email: data.email || inviteEmail,
         pass: data.senha || inviteSenha,
       });
+
+      // Atualiza imediatamente a tabela sem exigir reload manual
+      const novoPerfil: Profile = data.profile || {
+        id: data.userId || `temp-${Date.now()}`,
+        portal_id: null,
+        nome: inviteNome.trim(),
+        slug: inviteNome.trim().toLowerCase().replace(/\s+/g, "-"),
+        email: data.email || inviteEmail.trim(),
+        role: inviteRole,
+        status: "ativo",
+        foto_url: null,
+        bio: inviteBio.trim() || null,
+        telefone: inviteTelefone.trim() || null,
+        cep: inviteCep.trim() || null,
+        cidade: inviteCidade.trim() || null,
+        uf: inviteUf.trim() || null,
+        endereco: data.endereco || inviteLogradouro.trim() || null,
+        redes_sociais: {
+          ...(inviteInstagram.trim()
+            ? { instagram: inviteInstagram.trim().replace(/^@/, "") }
+            : {}),
+          ...(inviteTelefone.trim() ? { whatsapp: inviteTelefone.trim() } : {}),
+          dados_endereco: {
+            cep: inviteCep.trim() || null,
+            logradouro: inviteLogradouro.trim() || null,
+            numero: inviteNumero.trim() || null,
+            complemento: inviteComplemento.trim() || null,
+            bairro: inviteBairro.trim() || null,
+            cidade: inviteCidade.trim() || null,
+            uf: inviteUf.trim() || null,
+          },
+        },
+        cpf_cnpj: null,
+        chave_pix: null,
+        tipo_chave_pix: null,
+        asaas_wallet_id: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      setProfiles((prev) => [novoPerfil, ...prev.filter((p) => p.id !== novoPerfil.id)]);
+      setSearch("");
+      setFilterRole("todos");
+      setFilterStatus("todos");
+      setCurrentPage(1);
+
       setFeedback({ type: "success", message: "Usuário cadastrado com sucesso no sistema!" });
       
       // Limpar campos
@@ -1081,21 +1141,27 @@ export function AdminUsuariosClient({
       {/* Tabela de Usuários */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
         {/* Barra de Filtros e Busca */}
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
             <Input
               placeholder="Buscar por nome, e-mail, telefone..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 text-xs"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="pl-9 h-9 text-xs"
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <Select
               value={filterRole}
-              onChange={(e) => setFilterRole(e.target.value)}
+              onChange={(e) => {
+                setFilterRole(e.target.value);
+                setCurrentPage(1);
+              }}
               className="text-xs h-9 w-full sm:w-36"
             >
               <option value="todos">Todos os Roles</option>
@@ -1107,14 +1173,21 @@ export function AdminUsuariosClient({
 
             <Select
               value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="text-xs h-9 w-full sm:w-36"
+              onChange={(e) => {
+                setFilterStatus(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="text-xs h-9 w-full sm:w-40"
             >
               <option value="todos">Todos os Status</option>
               <option value="ativo">Ativo</option>
               <option value="pendente">Pendente</option>
-              <option value="bloqueado">Bloqueado</option>
+              <option value="bloqueado">Inativo (Bloqueado)</option>
             </Select>
+
+            <span className="text-xs text-slate-500 hidden md:inline pl-1">
+              {totalFiltered} {totalFiltered === 1 ? "usuário" : "usuários"}
+            </span>
           </div>
         </div>
 
@@ -1122,24 +1195,24 @@ export function AdminUsuariosClient({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-500 font-medium text-xs uppercase tracking-wider">
-                <th className="px-6 py-4">Usuário</th>
-                <th className="px-4 py-4">Contato / Redes</th>
-                <th className="px-4 py-4">Role</th>
-                <th className="px-4 py-4">Status</th>
-                <th className="px-4 py-4">Cadastrado em</th>
-                <th className="px-6 py-4 text-right">Ações</th>
+              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-500 font-semibold text-[11px] uppercase tracking-wider">
+                <th className="px-4 py-3">Usuário</th>
+                <th className="px-3 py-3">Contato / Cidade</th>
+                <th className="px-3 py-3">Role</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3 whitespace-nowrap">Cadastro</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredProfiles.length === 0 ? (
+              {paginatedProfiles.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400 text-sm">
+                  <td colSpan={6} className="px-6 py-10 text-center text-slate-400 text-sm">
                     Nenhum usuário encontrado com os filtros selecionados.
                   </td>
                 </tr>
               ) : (
-                filteredProfiles.map((user) => {
+                paginatedProfiles.map((user) => {
                   const isSelf = user.id === currentAdminId;
                   const isLoadingThis = loadingActionId === user.id;
                   const redes = (user.redes_sociais || {}) as Record<string, any>;
@@ -1149,12 +1222,12 @@ export function AdminUsuariosClient({
                   return (
                     <tr
                       key={user.id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors align-middle"
                     >
                       {/* Avatar e Nome */}
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden relative border border-slate-200 dark:border-slate-700">
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden relative border border-slate-200 dark:border-slate-700">
                             {user.foto_url ? (
                               <Image
                                 src={user.foto_url}
@@ -1166,22 +1239,22 @@ export function AdminUsuariosClient({
                               user.nome.charAt(0).toUpperCase()
                             )}
                           </div>
-                          <div>
-                            <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                              {user.nome}
+                          <div className="min-w-0 max-w-[210px]">
+                            <div className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                              <span className="truncate">{user.nome}</span>
                               {isSelf && (
-                                <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-1.5 py-0.5 rounded font-normal">
+                                <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-1.5 py-0.5 rounded font-normal shrink-0">
                                   Você
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-slate-400">{user.email}</div>
+                            <div className="text-[11px] text-slate-400 truncate">{user.email}</div>
                           </div>
                         </div>
                       </td>
 
                       {/* Contato, Redes e Localização */}
-                      <td className="px-4 py-4 text-xs text-slate-600 dark:text-slate-300">
+                      <td className="px-3 py-2.5 text-xs text-slate-600 dark:text-slate-300">
                         {(() => {
                           const dadosEnd = (user.redes_sociais?.dados_endereco as Record<string, string>) || {};
                           const cid = user.cidade || dadosEnd.cidade;
@@ -1189,11 +1262,11 @@ export function AdminUsuariosClient({
                           const cidadeUf = cid && est ? `${cid} - ${est}` : (cid || est || null);
 
                           return (
-                            <div className="space-y-1">
+                            <div className="space-y-0.5 max-w-[185px]">
                               {phoneFormatted && (
-                                <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                                  <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                  <span>{phoneFormatted}</span>
+                                <div className="flex items-center gap-1 text-slate-600 dark:text-slate-300 truncate">
+                                  <Phone className="w-3 h-3 text-emerald-600 shrink-0" />
+                                  <span className="truncate">{phoneFormatted}</span>
                                 </div>
                               )}
                               {instagramHandle && (
@@ -1201,20 +1274,20 @@ export function AdminUsuariosClient({
                                   href={`https://instagram.com/${instagramHandle.replace(/^@/, "")}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="flex items-center gap-1.5 text-pink-600 hover:underline"
+                                  className="flex items-center gap-1 text-pink-600 hover:underline truncate"
                                 >
-                                  <Instagram className="w-3.5 h-3.5 shrink-0" />
-                                  <span>@{instagramHandle.replace(/^@/, "")}</span>
+                                  <Instagram className="w-3 h-3 shrink-0" />
+                                  <span className="truncate">@{instagramHandle.replace(/^@/, "")}</span>
                                 </a>
                               )}
                               {cidadeUf && (
-                                <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[11px]">
+                                <div className="flex items-center gap-1 text-slate-500 dark:text-slate-400 text-[11px] truncate">
                                   <MapPin className="w-3 h-3 text-amber-500 shrink-0" />
-                                  <span className="truncate max-w-[150px]">{cidadeUf}</span>
+                                  <span className="truncate">{cidadeUf}</span>
                                 </div>
                               )}
                               {!phoneFormatted && !instagramHandle && !cidadeUf && (
-                                <span className="text-slate-400 italic">Sem contato</span>
+                                <span className="text-slate-400 italic text-[11px]">Sem contato</span>
                               )}
                             </div>
                           );
@@ -1222,114 +1295,97 @@ export function AdminUsuariosClient({
                       </td>
 
                       {/* Role */}
-                      <td className="px-4 py-4">
+                      <td className="px-3 py-2.5 whitespace-nowrap">
                         <Badge variant={roleColors[user.role]} className="uppercase text-[10px]">
                           {user.role}
                         </Badge>
                       </td>
 
                       {/* Status */}
-                      <td className="px-4 py-4">
+                      <td className="px-3 py-2.5 whitespace-nowrap">
                         <Badge variant={statusColors[user.status]} className="uppercase text-[10px]">
-                          {user.status}
+                          {user.status === "bloqueado" ? "inativo" : user.status}
                         </Badge>
                       </td>
 
                       {/* Data de Criação */}
-                      <td className="px-4 py-4 text-xs text-slate-500 whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">
                         {user.created_at
                           ? formatarDataCurta(user.created_at, true)
                           : "-"}
                       </td>
 
                       {/* Ações */}
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
                         {isLoadingThis ? (
                           <div className="inline-flex items-center justify-end">
                             <Loader2 className="w-4 h-4 animate-spin text-primary" />
                           </div>
                         ) : (
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {/* Botão Visualizar */}
+                          <div className="inline-flex items-center justify-end gap-1">
+                            {/* Visualizar */}
                             <Button
                               size="sm"
-                              variant="outline"
+                              variant="ghost"
                               onClick={() => setViewUser(user)}
-                              className="h-8 px-2 text-slate-600 hover:text-primary hover:border-primary gap-1 text-xs"
-                              title="Visualizar Informações do Colunista"
+                              className="h-7 px-2 text-slate-600 hover:text-primary"
+                              title="Visualizar detalhes"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              <span className="hidden xl:inline">Ver</span>
                             </Button>
 
-                            {/* Botão Editar */}
+                            {/* Editar */}
                             <Button
                               size="sm"
                               variant="outline"
                               onClick={() => handleOpenEdit(user)}
-                              className="h-8 px-2 text-blue-600 border-blue-200 hover:bg-blue-50 dark:hover:bg-blue-950/40 gap-1 text-xs"
-                              title="Editar Informações do Colunista"
+                              className="h-7 px-2 text-blue-600 border-blue-200 hover:bg-blue-50 dark:hover:bg-blue-950/40 gap-1 text-xs"
+                              title="Editar informações e permissões"
                             >
-                              <Pencil className="w-3.5 h-3.5" />
-                              <span className="hidden xl:inline">Editar</span>
+                              <Pencil className="w-3 h-3" />
+                              <span>Editar</span>
                             </Button>
 
-                            {/* Aprovação para Pendentes */}
+                            {/* Aprovar pendente */}
                             {user.status === "pendente" && (
                               <Button
                                 size="sm"
                                 variant="outline"
                                 onClick={() => handleAction(user.id, "aprovar")}
-                                className="text-emerald-600 border-emerald-200 hover:bg-emerald-50 h-8 text-xs gap-1 px-2"
-                                title="Aprovar Usuário"
+                                className="text-emerald-600 border-emerald-200 hover:bg-emerald-50 h-7 text-xs gap-1 px-2"
+                                title="Aprovar usuário"
                               >
-                                <UserCheck className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">Aprovar</span>
+                                <UserCheck className="w-3 h-3" />
+                                <span>Aprovar</span>
                               </Button>
                             )}
 
-                            {/* Desbloquear / Ativar */}
+                            {/* Reativar inativo/bloqueado */}
                             {user.status === "bloqueado" && (
                               <Button
                                 size="sm"
                                 variant="outline"
                                 onClick={() => handleAction(user.id, "ativar")}
-                                className="text-emerald-600 border-emerald-200 hover:bg-emerald-50 h-8 text-xs gap-1 px-2"
-                                title="Ativar Usuário"
+                                className="text-emerald-600 border-emerald-200 hover:bg-emerald-50 h-7 text-xs gap-1 px-2"
+                                title="Reativar usuário"
                               >
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">Ativar</span>
+                                <CheckCircle2 className="w-3 h-3" />
+                                <span>Ativar</span>
                               </Button>
                             )}
 
-                            {/* Bloquear */}
+                            {/* Inativar / Bloquear */}
                             {user.status === "ativo" && !isSelf && (
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
                                 onClick={() => handleAction(user.id, "bloquear")}
-                                className="text-destructive hover:bg-destructive/10 h-8 text-xs gap-1 px-2"
-                                title="Bloquear Acesso"
+                                className="text-amber-600 border-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/30 h-7 text-xs gap-1 px-2"
+                                title="Inativar acesso do usuário"
                               >
-                                <Ban className="w-3.5 h-3.5" />
+                                <Ban className="w-3 h-3" />
+                                <span>Inativar</span>
                               </Button>
-                            )}
-
-                            {/* Alterar Role rápido */}
-                            {!isSelf && (
-                              <Select
-                                value={user.role}
-                                onChange={(e) =>
-                                  handleAction(user.id, "alterar_role", e.target.value as UserRole)
-                                }
-                                className="h-8 text-xs w-24"
-                                title="Alterar nível de acesso"
-                              >
-                                <option value="colunista">Colunista</option>
-                                <option value="editor">Editor</option>
-                                <option value="admin">Admin</option>
-                                <option value="anunciante">Anunciante</option>
-                              </Select>
                             )}
 
                             {/* Excluir Cadastro */}
@@ -1338,10 +1394,10 @@ export function AdminUsuariosClient({
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => setDeleteConfirmUser(user)}
-                                className="h-8 px-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 gap-1 text-xs"
+                                className="h-7 px-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                                 title="Excluir cadastro permanentemente"
                               >
-                                <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                                <Trash2 className="w-3.5 h-3.5" />
                                 <span className="sr-only">Excluir</span>
                               </Button>
                             )}
@@ -1355,6 +1411,90 @@ export function AdminUsuariosClient({
             </tbody>
           </table>
         </div>
+
+        {/* Paginação */}
+        {totalFiltered > 0 && (
+          <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
+            <div className="flex items-center gap-3">
+              <span>
+                Mostrando{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  {startIndex + 1}–{Math.min(startIndex + pageSize, totalFiltered)}
+                </strong>{" "}
+                de <strong className="text-slate-900 dark:text-white">{totalFiltered}</strong> usuários
+              </span>
+              <Select
+                value={String(pageSize)}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="h-7 text-xs w-28"
+              >
+                <option value="10">10 / página</option>
+                <option value="20">20 / página</option>
+                <option value="50">50 / página</option>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="h-7 px-2 text-xs gap-1"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Anterior
+              </Button>
+
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                .filter(
+                  (p) =>
+                    p === 1 ||
+                    p === totalPages ||
+                    Math.abs(p - safePage) <= 1
+                )
+                .reduce<Array<number | "ellipsis">>((acc, p, idx, arr) => {
+                  if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
+                  acc.push(p);
+                  return acc;
+                }, [])
+                .map((item, idx) =>
+                  item === "ellipsis" ? (
+                    <span key={`e-${idx}`} className="px-1.5 text-slate-400">
+                      ...
+                    </span>
+                  ) : (
+                    <Button
+                      key={item}
+                      type="button"
+                      size="sm"
+                      variant={item === safePage ? "default" : "outline"}
+                      onClick={() => setCurrentPage(item)}
+                      className="h-7 min-w-[28px] px-2 text-xs"
+                    >
+                      {item}
+                    </Button>
+                  )
+                )}
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="h-7 px-2 text-xs gap-1"
+              >
+                Próxima
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* MODAL 1: VISUALIZAR DADOS DO COLUNISTA / USUÁRIO */}
@@ -1658,7 +1798,7 @@ export function AdminUsuariosClient({
                   >
                     <option value="ativo">Ativo</option>
                     <option value="pendente">Pendente</option>
-                    <option value="bloqueado">Bloqueado</option>
+                    <option value="bloqueado">Inativo (Bloqueado)</option>
                   </Select>
                 </div>
 

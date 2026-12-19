@@ -321,6 +321,13 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Buscar perfil completo recém-criado para exibir imediatamente na tabela
+      const { data: createdProfile } = await supabaseAdmin
+        .from("profiles")
+        .select("*")
+        .eq("id", newUserId)
+        .maybeSingle();
+
       return NextResponse.json({
         success: true,
         message: "Usuário cadastrado com sucesso no sistema.",
@@ -329,6 +336,7 @@ export async function POST(request: NextRequest) {
         nome,
         userId: newUserId,
         endereco: enderecoCompleto,
+        profile: createdProfile || null,
       });
     }
 
@@ -496,11 +504,19 @@ export async function POST(request: NextRequest) {
         console.warn("[Admin Excluir] Aviso ao excluir do auth:", errAuth);
       }
 
-      // 2. Exclui do profiles (em cascata no banco)
-      const { error: deleteErr } = await supabase
+      // 2. Exclui do profiles (em cascata no banco), com fallback para supabaseAdmin
+      let { error: deleteErr } = await supabase
         .from("profiles")
         .delete()
         .eq("id", targetUserId);
+
+      if (deleteErr) {
+        const resAdminDel = await supabaseAdmin
+          .from("profiles")
+          .delete()
+          .eq("id", targetUserId);
+        deleteErr = resAdminDel.error;
+      }
 
       if (deleteErr) {
         return NextResponse.json({ error: deleteErr.message }, { status: 400 });
@@ -535,10 +551,19 @@ export async function POST(request: NextRequest) {
       auditAction = `ALTERAR_ROLE_PARA_${newRole.toUpperCase()}`;
     }
 
-    const { error: updateError } = await supabase
+    let { error: updateError } = await supabase
       .from("profiles")
       .update(updateData)
       .eq("id", targetUserId);
+
+    if (updateError) {
+      const supabaseAdmin = createAdminClient();
+      const resAdminUp = await supabaseAdmin
+        .from("profiles")
+        .update(updateData)
+        .eq("id", targetUserId);
+      updateError = resAdminUp.error;
+    }
 
     if (updateError) {
       return NextResponse.json({ error: updateError.message }, { status: 400 });

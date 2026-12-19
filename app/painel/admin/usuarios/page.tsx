@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { AdminUsuariosClient } from "@/components/painel/admin-usuarios-client";
 import type { Profile } from "@/lib/auth/types";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminUsuariosPage() {
   const currentAdmin = await requireRole(["admin"]);
 
