@@ -1,12 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/auth/types";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Globe, LogOut, User, Menu } from "lucide-react";
+import { Globe, LogOut, User, Menu, Loader2 } from "lucide-react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
@@ -16,13 +16,29 @@ interface HeaderProps {
 }
 
 export function Header({ profile, onToggleSidebar }: HeaderProps) {
-  const router = useRouter();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleLogout = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      // ignora falha de rede e segue para limpeza local e redirecionamento
+    }
+
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } catch {
+      // ignora caso NEXT_PUBLIC_SUPABASE_URL do cliente falhe no browser
+    }
+
+    window.location.assign("/login");
   };
 
   const roleColors: Record<string, "default" | "secondary" | "success" | "warning"> = {
@@ -102,14 +118,20 @@ export function Header({ profile, onToggleSidebar }: HeaderProps) {
           </Link>
 
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             onClick={handleLogout}
+            disabled={isLoggingOut}
             title="Encerrar sessão"
             className="text-slate-500 hover:text-destructive hover:bg-destructive/10 text-xs gap-1.5 h-8 px-2 sm:px-3"
           >
-            <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Sair</span>
+            {isLoggingOut ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <LogOut className="w-4 h-4" />
+            )}
+            <span className="hidden sm:inline">{isLoggingOut ? "Saindo..." : "Sair"}</span>
           </Button>
         </div>
       </div>

@@ -10,10 +10,21 @@ export default function AguardandoAprovacaoPage() {
   const router = useRouter();
 
   const handleLogout = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      // ignora erro de rede
+    }
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } catch {
+      // ignora falha no cliente
+    }
+    window.location.assign("/login");
   };
 
   const handleRefresh = () => {
