@@ -38,7 +38,14 @@ export function Header({ profile, onToggleSidebar }: HeaderProps) {
       // ignora caso NEXT_PUBLIC_SUPABASE_URL do cliente falhe no browser
     }
 
-    window.location.assign("/login");
+    const currentPath =
+      typeof window !== "undefined" ? window.location.pathname : "";
+    const isAdminScreen =
+      currentPath === "/admin" ||
+      currentPath.startsWith("/admin/") ||
+      currentPath.startsWith("/painel/admin");
+
+    window.location.assign(isAdminScreen ? "/admin/login" : "/login");
   };
 
   const roleColors: Record<string, "default" | "secondary" | "success" | "warning"> = {
