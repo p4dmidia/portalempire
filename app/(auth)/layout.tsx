@@ -3,14 +3,27 @@ import Image from "next/image";
 import { ArrowLeft, Home } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { getRuntimeEnv } from "@/lib/cloudflare/env";
+
+export const dynamic = "force-dynamic";
 
 export default function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const runtimeCfg = JSON.stringify({
+    url: getRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL"),
+    anonKey: getRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+  }).replace(/</g, "\\u003c");
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative">
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `window.__EMPIRE_SUPABASE_RUNTIME__=${runtimeCfg};`,
+        }}
+      />
       {/* Botão flutuante no topo para voltar ao portal */}
       <div className="absolute top-4 left-4 sm:top-8 sm:left-8">
         <Link

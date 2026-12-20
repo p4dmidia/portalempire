@@ -1,12 +1,11 @@
 "use client";
 
 import { Suspense, useState, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { createClient } from "@/lib/supabase/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,7 +20,6 @@ const loginSchema = z.object({
 type LoginFormData = z.infer<typeof loginSchema>;
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/painel";
   const pagamentoAprovado = searchParams.get("pagamento") === "aprovado";
@@ -53,24 +51,29 @@ function LoginForm() {
     setIsLoading(true);
     setErrorMessage(null);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email: data.email.trim().toLowerCase(),
-      password: data.password,
-    });
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: data.email.trim().toLowerCase(),
+          password: data.password,
+        }),
+      });
 
-    if (error) {
-      setErrorMessage(
-        error.message === "Invalid login credentials"
-          ? "E-mail ou senha incorretos."
-          : error.message
-      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMessage(json?.error || "E-mail ou senha incorretos.");
+        setIsLoading(false);
+        return;
+      }
+
+      window.location.assign(redirectPath);
+    } catch {
+      setErrorMessage("Falha de conexão ao autenticar. Tente novamente.");
       setIsLoading(false);
-      return;
     }
-
-    router.push(redirectPath);
-    router.refresh();
   };
 
   return (

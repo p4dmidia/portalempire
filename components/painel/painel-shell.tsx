@@ -4,14 +4,25 @@ import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/painel/sidebar";
 import { Header } from "@/components/painel/header";
+import { setSupabaseRuntimeConfig } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/auth/types";
 
 interface PainelShellProps {
   profile: Profile;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
   children: React.ReactNode;
 }
 
-export function PainelShell({ profile, children }: PainelShellProps) {
+export function PainelShell({
+  profile,
+  supabaseUrl,
+  supabaseAnonKey,
+  children,
+}: PainelShellProps) {
+  if (supabaseUrl || supabaseAnonKey) {
+    setSupabaseRuntimeConfig({ url: supabaseUrl, anonKey: supabaseAnonKey });
+  }
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
 

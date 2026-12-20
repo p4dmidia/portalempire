@@ -1,12 +1,11 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { createClient } from "@/lib/supabase/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +31,6 @@ const adminLoginSchema = z.object({
 type AdminLoginFormData = z.infer<typeof adminLoginSchema>;
 
 function AdminLoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/painel/admin/dashboard";
 
@@ -52,64 +50,30 @@ function AdminLoginForm() {
     setIsLoading(true);
     setErrorMessage(null);
 
-    const supabase = createClient();
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: data.email.trim().toLowerCase(),
+          password: data.password,
+          adminOnly: true,
+        }),
+      });
 
-    // 1. Autenticar credenciais com Supabase Auth
-    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-      email: data.email.trim().toLowerCase(),
-      password: data.password,
-    });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMessage(json?.error || "Credenciais administrativas inválidas.");
+        setIsLoading(false);
+        return;
+      }
 
-    if (authError) {
-      setErrorMessage(
-        authError.message === "Invalid login credentials"
-          ? "Credenciais administrativas inválidas. Verifique seu e-mail e senha."
-          : authError.message
-      );
+      window.location.assign(redirectPath);
+    } catch {
+      setErrorMessage("Falha de conexão ao autenticar. Tente novamente.");
       setIsLoading(false);
-      return;
     }
-
-    if (!authData.user) {
-      setErrorMessage("Erro ao iniciar sessão administrativa.");
-      setIsLoading(false);
-      return;
-    }
-
-    // 2. Verificar se o perfil possui role 'admin'
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, role, status, nome")
-      .eq("id", authData.user.id)
-      .single();
-
-    if (profileError || !profile) {
-      await supabase.auth.signOut();
-      setErrorMessage("Perfil não encontrado no sistema.");
-      setIsLoading(false);
-      return;
-    }
-
-    if (profile.role !== "admin") {
-      // Desconectar imediatamente para não conceder acesso indevido
-      await supabase.auth.signOut();
-      setErrorMessage(
-        "Acesso negado: esta conta não possui privilégios de Administrador. Se você é colunista ou anunciante, utilize o Login Geral."
-      );
-      setIsLoading(false);
-      return;
-    }
-
-    if (profile.status === "bloqueado") {
-      await supabase.auth.signOut();
-      setErrorMessage("Este usuário administrativo está bloqueado.");
-      setIsLoading(false);
-      return;
-    }
-
-    // Sucesso - redirecionar para a área administrativa
-    router.push(redirectPath);
-    router.refresh();
   };
 
   return (
