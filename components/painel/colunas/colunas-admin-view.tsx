@@ -24,16 +24,26 @@ import {
 import { ColunaFormDialog } from "./coluna-form-dialog";
 import type { CidadeData, ColunaData } from "@/lib/portal/queries";
 
+interface ColunistaOption {
+  id: string;
+  nome: string;
+  email?: string | null;
+  role?: string;
+  foto_url?: string | null;
+}
+
 interface ColunasAdminViewProps {
   initialColunas: ColunaData[];
   cidades: CidadeData[];
   userId: string;
+  colunistas?: ColunistaOption[];
 }
 
 export function ColunasAdminView({
   initialColunas,
   cidades,
   userId,
+  colunistas = [],
 }: ColunasAdminViewProps) {
   const router = useRouter();
   const [colunas, setColunas] = useState<ColunaData[]>(initialColunas);
@@ -419,6 +429,7 @@ export function ColunasAdminView({
         cidades={cidades}
         userId={userId}
         userRole="admin"
+        colunistas={colunistas}
         onSuccess={refreshData}
       />
     </div>

@@ -46,9 +46,11 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
+  Columns,
 } from "lucide-react";
 import Image from "next/image";
 import { formatarDataCurta } from "@/lib/utils/date-format";
+import type { CidadeData } from "@/lib/portal/queries";
 
 const UFS_BRASIL = [
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA",
@@ -109,17 +111,30 @@ async function fetchViaCep(cepRaw: string): Promise<{
   }
 }
 
+interface ColunaResumo {
+  id: string;
+  nome: string;
+  slug: string;
+  status: string;
+  dono_id: string;
+}
+
 interface AdminUsuariosClientProps {
   initialProfiles: Profile[];
   currentAdminId: string;
+  cidades?: CidadeData[];
+  initialColunas?: ColunaResumo[];
 }
 
 export function AdminUsuariosClient({
   initialProfiles,
   currentAdminId,
+  cidades = [],
+  initialColunas = [],
 }: AdminUsuariosClientProps) {
   const router = useRouter();
   const [profiles, setProfiles] = useState<Profile[]>(initialProfiles);
+  const [colunas, setColunas] = useState<ColunaResumo[]>(initialColunas);
   const [search, setSearch] = useState("");
   const [filterRole, setFilterRole] = useState<string>("todos");
   const [filterStatus, setFilterStatus] = useState<string>("todos");
@@ -131,6 +146,10 @@ export function AdminUsuariosClient({
   useEffect(() => {
     setProfiles(initialProfiles);
   }, [initialProfiles]);
+
+  useEffect(() => {
+    setColunas(initialColunas);
+  }, [initialColunas]);
 
   // Estado para Formulário de Cadastro Direto de Usuário
   const [isInviteOpen, setIsInviteOpen] = useState(false);
@@ -156,6 +175,9 @@ export function AdminUsuariosClient({
   const [cepNotice, setCepNotice] = useState<string | null>(null);
 
   const [inviteBio, setInviteBio] = useState("");
+  const [criarColunaAuto, setCriarColunaAuto] = useState(true);
+  const [inviteColunaNome, setInviteColunaNome] = useState("");
+  const [inviteColunaCidadeId, setInviteColunaCidadeId] = useState("");
   const [isInviting, setIsInviting] = useState(false);
   const [createdCreds, setCreatedCreds] = useState<{ nome: string; email: string; pass: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -370,6 +392,9 @@ export function AdminUsuariosClient({
           cidade: inviteCidade,
           uf: inviteUf,
           bio: inviteBio,
+          criarColuna: inviteRole === "colunista" ? criarColunaAuto : false,
+          colunaNome: inviteColunaNome.trim() || null,
+          colunaCidadeId: inviteColunaCidadeId || null,
         }),
       });
 
@@ -434,12 +459,18 @@ export function AdminUsuariosClient({
       };
 
       setProfiles((prev) => [novoPerfil, ...prev.filter((p) => p.id !== novoPerfil.id)]);
+      if (data.colunaCriada) {
+        setColunas((prev) => [data.colunaCriada, ...prev]);
+      }
       setSearch("");
       setFilterRole("todos");
       setFilterStatus("todos");
       setCurrentPage(1);
 
-      setFeedback({ type: "success", message: "Usuário cadastrado com sucesso no sistema!" });
+      setFeedback({
+        type: "success",
+        message: data.message || "Usuário cadastrado com sucesso no sistema!",
+      });
       
       // Limpar campos
       setInviteNome("");
@@ -456,6 +487,9 @@ export function AdminUsuariosClient({
       setInviteCidade("");
       setInviteUf("");
       setInviteBio("");
+      setCriarColunaAuto(true);
+      setInviteColunaNome("");
+      setInviteColunaCidadeId("");
       setCepNotice(null);
       
       router.refresh();
@@ -830,6 +864,80 @@ export function AdminUsuariosClient({
                       />
                     </div>
                   </div>
+
+                  {/* Aviso e Criação Automática da Coluna quando Role = Colunista */}
+                  {inviteRole === "colunista" && (
+                    <div className="mt-2 p-3.5 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/20 space-y-3">
+                      <div className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                        <Columns className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-semibold">
+                            Página Pública do Colunista (Coluna no Portal)
+                          </p>
+                          <p className="text-[11px] opacity-90 mt-0.5">
+                            Criar apenas o usuário libera o login no painel; para ele aparecer no site em <strong>/colunas</strong> e poder publicar artigos, precisa ter uma coluna vinculada.
+                          </p>
+                        </div>
+                      </div>
+
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={criarColunaAuto}
+                          onChange={(e) => setCriarColunaAuto(e.target.checked)}
+                          className="rounded border-slate-300 text-primary focus:ring-primary w-4 h-4"
+                        />
+                        Criar e ativar coluna pública automaticamente para este colunista
+                      </label>
+
+                      {criarColunaAuto ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div>
+                            <Label htmlFor="invite-coluna-nome" className="text-xs">
+                              Nome da Coluna (Opcional)
+                            </Label>
+                            <Input
+                              id="invite-coluna-nome"
+                              placeholder={
+                                inviteNome.trim()
+                                  ? `Ex: Coluna ${inviteNome.trim()}`
+                                  : "Se vazio, usa Coluna + Nome"
+                              }
+                              value={inviteColunaNome}
+                              onChange={(e) => setInviteColunaNome(e.target.value)}
+                              className="mt-1 bg-white dark:bg-slate-900 h-9 text-xs"
+                            />
+                          </div>
+
+                          <div>
+                            <Label htmlFor="invite-coluna-cidade" className="text-xs">
+                              Cidade da Coluna (Opcional)
+                            </Label>
+                            <Select
+                              id="invite-coluna-cidade"
+                              value={inviteColunaCidadeId}
+                              onChange={(e) => setInviteColunaCidadeId(e.target.value)}
+                              className="mt-1 bg-white dark:bg-slate-900 h-9 text-xs"
+                            >
+                              <option value="">Geral / Sem cidade específica</option>
+                              {cidades.map((cid) => (
+                                <option key={cid.id} value={cid.id}>
+                                  {cid.nome} - {cid.uf}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-white/80 dark:bg-slate-900/50 border border-amber-200 dark:border-amber-800/50 rounded-lg p-2.5 flex items-center gap-2">
+                          <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>
+                            Atenção: apenas o login será criado. Para aparecer no portal, crie depois uma coluna em <strong>Colunas de Cidades</strong> vinculando este usuário.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* 2. SENHA OBRIGATÓRIA & CONFIRMAÇÃO */}
@@ -1294,11 +1402,34 @@ export function AdminUsuariosClient({
                         })()}
                       </td>
 
-                      {/* Role */}
+                      {/* Role + Indicador de Coluna */}
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        <Badge variant={roleColors[user.role]} className="uppercase text-[10px]">
-                          {user.role}
-                        </Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge variant={roleColors[user.role]} className="uppercase text-[10px]">
+                            {user.role}
+                          </Badge>
+                          {user.role === "colunista" && (() => {
+                            const colUser = colunas.find((c) => c.dono_id === user.id);
+                            if (colUser) {
+                              return (
+                                <span
+                                  className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium truncate max-w-[130px]"
+                                  title={`Coluna: ${colUser.nome} (${colUser.status})`}
+                                >
+                                  {colUser.nome}
+                                </span>
+                              );
+                            }
+                            return (
+                              <span
+                                className="text-[10px] text-amber-600 dark:text-amber-400 font-medium"
+                                title="Este usuário tem acesso de colunista, mas ainda não possui página de coluna criada em Colunas de Cidades."
+                              >
+                                Sem coluna pública
+                              </span>
+                            );
+                          })()}
+                        </div>
                       </td>
 
                       {/* Status */}

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createClientJs } from "@supabase/supabase-js";
 import { getRuntimeEnv } from "@/lib/cloudflare/env";
+import { slugify } from "@/lib/utils/slugify";
 import * as z from "zod";
 
 const updateUserSchema = z.object({
@@ -35,6 +37,10 @@ const inviteUserSchema = z.object({
   uf: z.string().optional().nullable(),
   endereco: z.string().optional().nullable(),
   bio: z.string().optional().nullable(),
+  criarColuna: z.boolean().optional(),
+  colunaNome: z.string().optional().nullable(),
+  colunaCidadeId: z.string().optional().nullable(),
+  colunaDescricao: z.string().optional().nullable(),
 }).refine(
   (data) => !data.confirmarSenha || data.senha === data.confirmarSenha,
   {
@@ -137,6 +143,10 @@ export async function POST(request: NextRequest) {
         uf,
         endereco,
         bio,
+        criarColuna,
+        colunaNome,
+        colunaCidadeId,
+        colunaDescricao,
       } = parsed.data;
       const supabaseAdmin = createAdminClient();
       const supabase = await createClient();
@@ -328,15 +338,89 @@ export async function POST(request: NextRequest) {
         .eq("id", newUserId)
         .maybeSingle();
 
+      // Se for colunista e criarColuna estiver ativo, cria também a coluna pública ativa vinculada a ele
+      let colunaCriada: {
+        id: string;
+        nome: string;
+        slug: string;
+        status: string;
+        dono_id: string;
+      } | null = null;
+
+      if (role === "colunista" && criarColuna) {
+        let portalIdCol = createdProfile?.portal_id || adminProfile.portal_id;
+        if (!portalIdCol) {
+          const { data: portalRow } = await supabaseAdmin
+            .from("portais")
+            .select("id")
+            .limit(1)
+            .maybeSingle();
+          portalIdCol = portalRow?.id;
+        }
+
+        if (portalIdCol) {
+          const nomeCol =
+            colunaNome?.trim() || `Coluna ${nome.trim()}`;
+          const baseSlug = slugify(nomeCol) || `coluna-${newUserId.slice(0, 6)}`;
+          const { data: slugExist } = await supabaseAdmin
+            .from("colunas")
+            .select("id")
+            .eq("slug", baseSlug)
+            .maybeSingle();
+          const finalColSlug = slugExist
+            ? `${baseSlug}-${newUserId.slice(0, 4)}`
+            : baseSlug;
+
+          const isCidadeUuid =
+            Boolean(colunaCidadeId) &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+              String(colunaCidadeId)
+            );
+
+          const { data: novaCol } = await supabaseAdmin
+            .from("colunas")
+            .insert({
+              portal_id: portalIdCol,
+              dono_id: newUserId,
+              cidade_id: isCidadeUuid ? colunaCidadeId : null,
+              nome: nomeCol,
+              slug: finalColSlug,
+              descricao:
+                colunaDescricao?.trim() ||
+                bio?.trim() ||
+                `Coluna oficial de ${nome.trim()} no Portal Empire Cidades.`,
+              status: "ativa",
+              aceita_anuncios: true,
+            })
+            .select("id, nome, slug, status, dono_id")
+            .maybeSingle();
+
+          if (novaCol) {
+            colunaCriada = novaCol;
+            try {
+              revalidatePath("/");
+              revalidatePath("/colunas");
+              revalidatePath(`/coluna/${novaCol.slug}`);
+              revalidatePath("/painel/admin/colunas");
+            } catch {
+              // ignore dev
+            }
+          }
+        }
+      }
+
       return NextResponse.json({
         success: true,
-        message: "Usuário cadastrado com sucesso no sistema.",
+        message: colunaCriada
+          ? `Usuário cadastrado e coluna "${colunaCriada.nome}" criada e ativada no portal!`
+          : "Usuário cadastrado com sucesso no sistema.",
         senha: finalPassword,
         email,
         nome,
         userId: newUserId,
         endereco: enderecoCompleto,
         profile: createdProfile || null,
+        colunaCriada,
       });
     }
 

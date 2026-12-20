@@ -12,6 +12,14 @@ import { Loader2, Upload, ImageIcon, Columns, Lock, MapPin, User } from "lucide-
 import { slugify } from "@/lib/utils/slugify";
 import type { CidadeData, ColunaData } from "@/lib/portal/queries";
 
+export interface ColunistaOption {
+  id: string;
+  nome: string;
+  email?: string | null;
+  role?: string;
+  foto_url?: string | null;
+}
+
 interface ColunaFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -19,6 +27,7 @@ interface ColunaFormDialogProps {
   cidades: CidadeData[];
   userId: string;
   userRole: string;
+  colunistas?: ColunistaOption[];
   onSuccess: () => void;
 }
 
@@ -29,10 +38,12 @@ export function ColunaFormDialog({
   cidades,
   userId,
   userRole,
+  colunistas = [],
   onSuccess,
 }: ColunaFormDialogProps) {
   const isEditing = Boolean(coluna?.id);
 
+  const [donoId, setDonoId] = useState(userId);
   const [nome, setNome] = useState("");
   const [slug, setSlug] = useState("");
   const [cidadeId, setCidadeId] = useState("");
@@ -49,6 +60,7 @@ export function ColunaFormDialog({
 
   useEffect(() => {
     if (coluna) {
+      setDonoId(coluna.dono_id || userId);
       setNome(coluna.nome || "");
       setSlug(coluna.slug || "");
       setCidadeId(coluna.cidade_id || "");
@@ -58,17 +70,19 @@ export function ColunaFormDialog({
       setAceitaAnuncios(coluna.aceita_anuncios !== false);
       setStatus(coluna.status || "ativa");
     } else {
+      setDonoId(userId);
       setNome("");
       setSlug("");
       setCidadeId("");
       setDescricao("");
       setCapaUrl("");
-      setDonoFotoUrl("");
+      const donoAtual = colunistas.find((c) => c.id === userId);
+      setDonoFotoUrl(donoAtual?.foto_url || "");
       setAceitaAnuncios(true);
       setStatus(userRole === "admin" ? "ativa" : "pendente");
     }
     setError(null);
-  }, [coluna, userRole, open]);
+  }, [coluna, userId, userRole, open, colunistas]);
 
   const handleNomeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -85,7 +99,7 @@ export function ColunaFormDialog({
     const formData = new FormData();
     formData.append("file", file);
     formData.append("tipo", tipo);
-    formData.append("targetUserId", coluna?.dono_id || userId);
+    formData.append("targetUserId", donoId || coluna?.dono_id || userId);
 
     const res = await fetch("/api/colunas/upload", {
       method: "POST",
@@ -167,12 +181,14 @@ export function ColunaFormDialog({
         aceita_anuncios: aceitaAnuncios,
       };
 
-      if (isEditing) {
-        payload.dono_foto_url = donoFotoUrl || null;
-      }
-
       if (userRole === "admin") {
         payload.status = status;
+        if (donoId) {
+          payload.dono_id = donoId;
+        }
+        payload.dono_foto_url = donoFotoUrl || null;
+      } else if (isEditing) {
+        payload.dono_foto_url = donoFotoUrl || null;
       }
 
       const res = await fetch(url, {
@@ -212,6 +228,34 @@ export function ColunaFormDialog({
           {error && (
             <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 rounded-lg text-red-600 dark:text-red-300 text-xs">
               {error}
+            </div>
+          )}
+
+          {userRole === "admin" && colunistas.length > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="col_dono">Colunista Responsável pela Coluna *</Label>
+              <select
+                id="col_dono"
+                value={donoId}
+                onChange={(e) => {
+                  const novoId = e.target.value;
+                  setDonoId(novoId);
+                  const selecionado = colunistas.find((c) => c.id === novoId);
+                  setDonoFotoUrl(selecionado?.foto_url || "");
+                }}
+                className="w-full h-10 px-3 rounded-md border border-input bg-background text-sm"
+              >
+                {colunistas.map((colUser) => (
+                  <option key={colUser.id} value={colUser.id}>
+                    {colUser.nome}
+                    {colUser.email ? ` (${colUser.email})` : ""}
+                    {colUser.role ? ` — ${colUser.role.toUpperCase()}` : ""}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-slate-500">
+                Define qual usuário aparece como autor oficial desta coluna e pode publicar matérias nela.
+              </p>
             </div>
           )}
 
@@ -295,12 +339,17 @@ export function ColunaFormDialog({
           </div>
 
           {/* Foto de Perfil do Colunista (Avatar) */}
-          {isEditing && coluna?.dono_id && (
+          {((userRole === "admin" && Boolean(donoId)) || (isEditing && Boolean(coluna?.dono_id))) && (
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div>
                 <Label className="text-xs font-semibold">
                   Foto de Perfil do Colunista
-                  {coluna.dono?.nome ? ` (${coluna.dono.nome})` : ""}
+                  {(() => {
+                    const nomeDono =
+                      colunistas.find((c) => c.id === donoId)?.nome ||
+                      coluna?.dono?.nome;
+                    return nomeDono ? ` (${nomeDono})` : "";
+                  })()}
                 </Label>
                 <p className="text-[11px] text-slate-500 leading-tight mt-0.5">
                   Foto redonda exibida nos cards do carrossel de colunistas, assinatura das matérias e cabeçalho da coluna.
@@ -315,7 +364,7 @@ export function ColunaFormDialog({
                   {donoFotoUrl ? (
                     <Image
                       src={donoFotoUrl}
-                      alt={coluna.dono?.nome || "Colunista"}
+                      alt={coluna?.dono?.nome || "Colunista"}
                       fill
                       className="object-cover"
                     />

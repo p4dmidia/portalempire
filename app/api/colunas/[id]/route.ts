@@ -14,6 +14,7 @@ const ColunaUpdateSchema = z.object({
   nome: z.string().min(3).optional(),
   slug: z.string().min(3).optional(),
   cidade_id: z.string().uuid().nullable().optional(),
+  dono_id: z.string().uuid("Colunista inválido").optional(),
   descricao: z.string().max(500).nullable().optional(),
   capa_url: z.string().url().nullable().optional(),
   dono_foto_url: z.string().url().nullable().optional(),
@@ -118,22 +119,30 @@ export async function PUT(
     if (dadosValidados.capa_url !== undefined) updates.capa_url = dadosValidados.capa_url;
     if (dadosValidados.aceita_anuncios !== undefined) updates.aceita_anuncios = dadosValidados.aceita_anuncios;
 
-    // Apenas admin pode alterar status diretamente
+    // Apenas admin pode alterar status ou responsável (dono_id) diretamente
     if (profile.role === "admin" && dadosValidados.status !== undefined) {
       updates.status = dadosValidados.status;
     }
+    if (profile.role === "admin" && dadosValidados.dono_id !== undefined) {
+      updates.dono_id = dadosValidados.dono_id;
+    }
+
+    const donoAlvoId =
+      profile.role === "admin" && dadosValidados.dono_id
+        ? dadosValidados.dono_id
+        : colunaExistente.dono_id;
 
     // Atualizar foto de perfil do colunista (profiles.foto_url) quando enviada pelo admin ou dono
     let donoFotoAtualizada = false;
     if (
       dadosValidados.dono_foto_url !== undefined &&
-      colunaExistente.dono_id &&
-      (profile.role === "admin" || colunaExistente.dono_id === profile.id)
+      donoAlvoId &&
+      (profile.role === "admin" || donoAlvoId === profile.id)
     ) {
       const { error: errFoto } = await supabaseAdmin
         .from("profiles")
         .update({ foto_url: dadosValidados.dono_foto_url || null })
-        .eq("id", colunaExistente.dono_id);
+        .eq("id", donoAlvoId);
 
       if (errFoto) {
         return NextResponse.json(

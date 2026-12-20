@@ -9,8 +9,10 @@ const ColunaSchema = z.object({
   nome: z.string().min(3, "Nome deve ter pelo menos 3 caracteres"),
   slug: z.string().min(3, "Slug deve ter pelo menos 3 caracteres"),
   cidade_id: z.string().uuid("Cidade inválida").nullable().optional(),
+  dono_id: z.string().uuid("Colunista inválido").nullable().optional(),
   descricao: z.string().max(500, "Descrição pode ter no máximo 500 caracteres").nullable().optional(),
   capa_url: z.string().url("URL de capa inválida").nullable().optional(),
+  dono_foto_url: z.string().url("URL de foto inválida").nullable().optional(),
   aceita_anuncios: z.boolean().default(true),
   status: z.enum(["pendente", "ativa", "suspensa"]).optional(),
 });
@@ -112,12 +114,18 @@ export async function POST(request: Request) {
       statusInicial = aprovarManual ? "pendente" : "ativa";
     }
 
-    // 3. Inserir coluna
-    const { data: novaColuna, error: insertError } = await supabase
+    const donoIdFinal =
+      profile.role === "admin" && dadosValidados.dono_id
+        ? dadosValidados.dono_id
+        : profile.id;
+
+    // 3. Inserir coluna (usa admin client quando criando para outro colunista)
+    const dbClient = donoIdFinal !== profile.id ? supabaseAdmin : supabase;
+    let { data: novaColuna, error: insertError } = await dbClient
       .from("colunas")
       .insert({
         portal_id: portal.id,
-        dono_id: profile.id,
+        dono_id: donoIdFinal,
         nome: dadosValidados.nome,
         slug: dadosValidados.slug,
         cidade_id: dadosValidados.cidade_id || null,
@@ -133,6 +141,30 @@ export async function POST(request: Request) {
       `)
       .single();
 
+    if (insertError && dbClient !== supabaseAdmin && profile.role === "admin") {
+      const retry = await supabaseAdmin
+        .from("colunas")
+        .insert({
+          portal_id: portal.id,
+          dono_id: donoIdFinal,
+          nome: dadosValidados.nome,
+          slug: dadosValidados.slug,
+          cidade_id: dadosValidados.cidade_id || null,
+          descricao: dadosValidados.descricao || null,
+          capa_url: dadosValidados.capa_url || null,
+          aceita_anuncios: dadosValidados.aceita_anuncios,
+          status: statusInicial,
+        })
+        .select(`
+          *,
+          cidade:cidades(id, nome, slug, uf),
+          dono:profiles(id, nome, email, foto_url, slug)
+        `)
+        .single();
+      novaColuna = retry.data;
+      insertError = retry.error;
+    }
+
     if (insertError) {
       if (insertError.code === "23505") {
         return NextResponse.json(
@@ -141,6 +173,20 @@ export async function POST(request: Request) {
         );
       }
       throw insertError;
+    }
+
+    if (
+      dadosValidados.dono_foto_url !== undefined &&
+      (profile.role === "admin" || donoIdFinal === profile.id)
+    ) {
+      await supabaseAdmin
+        .from("profiles")
+        .update({ foto_url: dadosValidados.dono_foto_url || null })
+        .eq("id", donoIdFinal);
+      if (novaColuna?.dono) {
+        (novaColuna.dono as { foto_url?: string | null }).foto_url =
+          dadosValidados.dono_foto_url || null;
+      }
     }
 
     // 4. Revalidar cache se a coluna foi criada como ativa
