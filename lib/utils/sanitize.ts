@@ -74,6 +74,9 @@ export function sanitizeContentHtml(dirtyHtml: string): string {
       "www.instagram.com",
       "instagram.com",
     ],
+    allowedSchemesByTag: {
+      img: ["http", "https", "data"],
+    },
     transformTags: {
       a: sanitizeHtml.simpleTransform("a", {
         rel: "noopener noreferrer",

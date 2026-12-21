@@ -257,6 +257,7 @@
 
 .prose-materia img,
 .prose img {
+  display: block;
   border-radius: 0.75rem;
   margin: 1.5rem auto;
   max-width: 100%;

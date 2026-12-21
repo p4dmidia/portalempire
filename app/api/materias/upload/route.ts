@@ -1,37 +1,62 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
+import { getProfile } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export const maxDuration = 30;
 
 export async function POST(request: Request) {
   try {
-    const profile = await requireRole(["admin", "editor", "colunista"]);
+    const profile = await getProfile();
+    if (!profile) {
+      return NextResponse.json(
+        { error: "Sessão expirada. Faça login novamente." },
+        { status: 401 }
+      );
+    }
+    if (!["admin", "editor", "colunista"].includes(profile.role)) {
+      return NextResponse.json({ error: "Acesso não autorizado." }, { status: 403 });
+    }
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
+    const tipo = String(formData.get("tipo") || "destaque");
 
     if (!file) {
       return NextResponse.json({ error: "Nenhum arquivo enviado." }, { status: 400 });
     }
 
+    const isVideo =
+      tipo === "video" ||
+      Boolean(file.type && file.type.startsWith("video/")) ||
+      /\.(mp4|webm|mov|m4v)$/i.test(file.name || "");
     const isImageMime = Boolean(file.type && file.type.startsWith("image/"));
     const isImageExt = /\.(jpe?g|png|webp|heic|heif|gif|avif)$/i.test(file.name || "");
 
-    if (!isImageMime && !isImageExt) {
+    if (!isImageMime && !isImageExt && !isVideo) {
       return NextResponse.json(
-        { error: "Apenas arquivos de imagem são permitidos (JPG, PNG, WEBP)." },
+        { error: "Apenas imagens (JPG, PNG, WEBP) ou vídeos (MP4, WEBM) são permitidos." },
         { status: 400 }
       );
     }
 
     const adminSupabase = getSupabaseAdmin();
-    const extRaw = (file.name || "capa.jpg").split(".").pop()?.toLowerCase() || "jpg";
-    const ext = ["jpeg", "jpg", "png", "webp", "gif"].includes(extRaw) ? extRaw : "jpg";
-    const fileName = `${profile.id}/destaque-${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${ext}`;
+    const extRaw = (file.name || (isVideo ? "video.mp4" : "capa.jpg")).split(".").pop()?.toLowerCase() || (isVideo ? "mp4" : "jpg");
+    const ext = isVideo
+      ? ["mp4", "webm", "mov", "m4v"].includes(extRaw)
+        ? extRaw
+        : "mp4"
+      : ["jpeg", "jpg", "png", "webp", "gif"].includes(extRaw)
+      ? extRaw
+      : "jpg";
+    const prefix = isVideo ? "video" : tipo === "editor" ? "editor" : "destaque";
+    const fileName = `${profile.id}/${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${ext}`;
 
     const contentType =
-      file.type && file.type.startsWith("image/")
+      file.type && (file.type.startsWith("image/") || file.type.startsWith("video/"))
         ? file.type
+        : isVideo
+        ? ext === "webm"
+          ? "video/webm"
+          : "video/mp4"
         : ext === "png"
         ? "image/png"
         : ext === "webp"

@@ -196,7 +196,7 @@ export function TiptapEditor({
         link: false,
       }),
       ImageExtension.configure({
-        allowBase64: false,
+        allowBase64: true,
         HTMLAttributes: {
           class: "rounded-xl overflow-hidden my-4 max-w-full h-auto shadow-md",
         },
@@ -229,6 +229,64 @@ export function TiptapEditor({
       attributes: {
         class:
           "prose prose-materia dark:prose-invert max-w-none min-h-[350px] p-4 sm:p-6 focus:outline-none text-base leading-relaxed text-slate-800 dark:text-slate-200",
+      },
+      handlePaste: (view, event) => {
+        const files = Array.from(event.clipboardData?.files || []).filter((f) =>
+          f.type.startsWith("image/")
+        );
+        if (files.length > 0) {
+          event.preventDefault();
+          void (async () => {
+            for (const file of files) {
+              try {
+                setIsUploadingImage(true);
+                const url = await uploadMidiaEditor(file, "editor");
+                const node = view.state.schema.nodes.image?.create({ src: url });
+                if (node) {
+                  view.dispatch(view.state.tr.replaceSelectionWith(node));
+                }
+              } catch (err) {
+                console.error("[Tiptap Paste Image]", err);
+              } finally {
+                setIsUploadingImage(false);
+              }
+            }
+          })();
+          return true;
+        }
+        return false;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        if (moved) return false;
+        const files = Array.from(event.dataTransfer?.files || []).filter((f) =>
+          f.type.startsWith("image/")
+        );
+        if (files.length > 0) {
+          event.preventDefault();
+          const coords = view.posAtCoords({
+            left: event.clientX,
+            top: event.clientY,
+          });
+          void (async () => {
+            for (const file of files) {
+              try {
+                setIsUploadingImage(true);
+                const url = await uploadMidiaEditor(file, "editor");
+                const node = view.state.schema.nodes.image?.create({ src: url });
+                if (node) {
+                  const pos = coords?.pos ?? view.state.selection.from;
+                  view.dispatch(view.state.tr.insert(pos, node));
+                }
+              } catch (err) {
+                console.error("[Tiptap Drop Image]", err);
+              } finally {
+                setIsUploadingImage(false);
+              }
+            }
+          })();
+          return true;
+        }
+        return false;
       },
     },
     onUpdate: ({ editor }) => {
@@ -491,36 +549,71 @@ export function TiptapEditor({
   };
 
   // --------------------------------------------------------------------------
+  // HELPER DE UPLOAD (ROTA DE SERVIDOR SAME-ORIGIN COM FALLBACK SUPABASE STORAGE)
+  // --------------------------------------------------------------------------
+  const uploadMidiaEditor = async (
+    file: File,
+    tipo: "editor" | "video"
+  ): Promise<string> => {
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("tipo", tipo);
+
+      const res = await fetch("/api/materias/upload", {
+        method: "POST",
+        body: formData,
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        if (json?.url) {
+          return json.url as string;
+        }
+      }
+    } catch {
+      // fallback para upload direto via Supabase Storage caso necessário
+    }
+
+    const supabase = createClient();
+    const fileExt = file.name.split(".").pop() || (tipo === "video" ? "mp4" : "webp");
+    const fileName = `${userId}/${tipo}-${Date.now()}.${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("materias")
+      .upload(fileName, file, {
+        upsert: true,
+        ...(tipo === "video" ? { contentType: file.type || "video/mp4" } : {}),
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data: publicData } = supabase.storage
+      .from("materias")
+      .getPublicUrl(fileName);
+
+    if (!publicData?.publicUrl) {
+      throw new Error("Não foi possível obter a URL pública do arquivo.");
+    }
+
+    return publicData.publicUrl;
+  };
+
+  // --------------------------------------------------------------------------
   // UPLOAD DE IMAGEM
   // --------------------------------------------------------------------------
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert("A imagem não pode ultrapassar 5MB.");
+    if (file.size > 10 * 1024 * 1024) {
+      alert("A imagem não pode ultrapassar 10MB.");
       return;
     }
 
     setIsUploadingImage(true);
     try {
-      const supabase = createClient();
-      const fileExt = file.name.split(".").pop() || "webp";
-      const fileName = `${userId}/editor-${Date.now()}.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("materias")
-        .upload(fileName, file, { upsert: true });
-
-      if (uploadError) throw uploadError;
-
-      const { data: publicData } = supabase.storage
-        .from("materias")
-        .getPublicUrl(fileName);
-
-      if (publicData?.publicUrl) {
-        editor.chain().focus().setImage({ src: publicData.publicUrl }).run();
-      }
+      const url = await uploadMidiaEditor(file, "editor");
+      editor.chain().focus().setImage({ src: url }).run();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Falha no upload";
       alert(`Erro no upload da imagem: ${msg}`);
@@ -544,37 +637,19 @@ export function TiptapEditor({
 
     setIsUploadingVideo(true);
     try {
-      const supabase = createClient();
-      const fileExt = file.name.split(".").pop() || "mp4";
-      const fileName = `${userId}/video-${Date.now()}.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("materias")
-        .upload(fileName, file, {
-          upsert: true,
-          contentType: file.type || "video/mp4",
-        });
-
-      if (uploadError) throw uploadError;
-
-      const { data: publicData } = supabase.storage
-        .from("materias")
-        .getPublicUrl(fileName);
-
-      if (publicData?.publicUrl) {
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: "video",
-            attrs: {
-              src: publicData.publicUrl,
-              controls: true,
-            },
-          })
-          .run();
-        setIsVideoModalOpen(false);
-      }
+      const url = await uploadMidiaEditor(file, "video");
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "video",
+          attrs: {
+            src: url,
+            controls: true,
+          },
+        })
+        .run();
+      setIsVideoModalOpen(false);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Falha no upload";
       alert(`Erro no upload do vídeo: ${msg}`);
