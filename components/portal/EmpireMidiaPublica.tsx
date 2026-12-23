@@ -6,6 +6,7 @@ import { CardRadioAoVivo } from "@/components/portal/CardRadioAoVivo";
 import { CarrosselEmpireFlix } from "@/components/portal/CarrosselEmpireFlix";
 import { TalentosFaixaHome } from "@/components/portal/talentos/TalentosFaixaHome";
 import { TotensFaixaHome } from "@/components/portal/totens/TotensFaixaHome";
+import { SitesParceirosFaixa } from "@/components/portal/SitesParceirosFaixa";
 
 /**
  * Seção multimídia unificada exibida no final de todas as telas públicas do portal:
@@ -39,6 +40,9 @@ export function EmpireMidiaPublica() {
 
       {/* 5. Card dos Totens de Mídia Exterior (Logo abaixo dos Talentos) */}
       <TotensFaixaHome />
+
+      {/* 6. Card dos Sites Parceiros do Portal Empire (Logo abaixo dos Totens) */}
+      <SitesParceirosFaixa />
     </section>
   );
 }
